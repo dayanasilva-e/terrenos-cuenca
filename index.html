@@ -179,7 +179,9 @@
       .replace(/^parroquia (urbana |rural )?/, '')
       .replace(/ (urbana|rural)$/, '')
       .replace(/^san joaquin$/, 'sanjoaquin')
-      .replace(/^huayna capac$/, 'huaynacapac');
+      .replace(/^huayna capac$/, 'huaynacapac')
+      .replace(/^valle$/, 'el valle')
+      .replace(/^gil ramirez d$/, 'gil ramirez davalos');
   }
 
   const urbanNames = 'Bellavista|Cañaribamba|El Batán|El Sagrario|El Vecino|Gil Ramírez Dávalos|Hermano Miguel|Huayna Cápac|Machángara|Monay|San Blas|San Sebastián|Sucre|Totoracocha|Yanuncay'.split('|');
@@ -193,7 +195,7 @@
     parish: ['Parroquia', 'parroquia', 'nombre parroquia', 'nombre de la parroquia'],
     zone: ['Zona', 'zona', 'tipo de zona', 'urbano rural', 'rural urbano', 'tipo de terreno'],
     price: ['Precio', 'precio', 'precio usd', 'precio total', 'precio de venta', 'valor del terreno', 'valor'],
-    area: ['Superficie', 'superficie', 'superficie m2', 'area', 'area m2', 'm2', 'area del terreno'],
+    area: ['Superficie', 'metraje', 'superficie', 'superficie m2', 'area', 'area m2', 'm2', 'area del terreno'],
     services: ['Servicios básicos', 'servicios basicos', 'servicios', 'tiene servicios basicos'],
     water: ['Agua', 'agua', 'agua potable'],
     power: ['Electricidad', 'electricidad', 'luz', 'energia electrica'],
