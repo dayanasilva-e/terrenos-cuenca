@@ -307,7 +307,7 @@ dialog::backdrop { background: #24101e99; backdrop-filter: blur(3px); }
 #help-form button { min-height: 45px; padding: 10px 14px; }
 footer { padding-bottom: 90px; }
 @media (min-width: 1550px) { .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } .hero { min-height: 410px; } .plot.large { height: 470px; } }
-@media (max-width: 1000px) { .association-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1000px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .map-grid, .two-charts { grid-template-columns: 1fr; } .plot.large { height: 370px; } }
 @media (max-width: 760px) { button, .button, select, input[type="number"], input[type="search"] { min-height: 44px; } select, input[type="number"], input[type="search"] { font-size: 16px; } input[type="range"] { min-height: 34px; } .main-nav { scrollbar-width: thin; } .analysis-sections a { font-size: 12px; } .help-toggle { padding: 10px 15px; } }
 @media (max-width: 480px) { .filter-grid { grid-template-columns: 1fr; } .filter-grid label { font-size: 12px; } .metric > strong { font-size: 23px; } .metrics { gap: 8px; } .metric { padding: 13px; } .metric > span { font-size: 12px; } .metric small { font-size: 11px; } .section-top { flex-wrap: wrap; } .plot.surface { height: 340px; } .detail-facts { grid-template-columns: 1fr; } }
@@ -1465,7 +1465,10 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
 
   function drawPlot(id, data, layout = {}) {
     if (!window.Plotly) return Promise.resolve();
-    return Plotly.react(id, data, { ...plotLayout, ...layout }, plotConfig);
+    const target = $(id);
+    const width = target.clientWidth;
+    return Plotly.react(id, data, { ...plotLayout, ...layout, autosize: false,
+      ...(width > 0 ? { width, height: target.clientHeight } : {}) }, plotConfig);
   }
 
   function drawExploreCharts() {
@@ -2359,6 +2362,25 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   });
   document.querySelectorAll('[data-help-question]').forEach(button => button.addEventListener('click', () => askHelp(button.dataset.helpQuestion)));
   appendHelpMessage('Hola. Soy la ayuda de Terrenos Azuay. Puedes preguntarme por los filtros, una ficha por su ID o los resultados estadísticos. Por ejemplo: «¿Qué significa R²?» o «¿Por qué se usan pocas filas?». Mis respuestas se calculan con reglas de ayuda y los datos actuales.');
+  if (window.ResizeObserver && window.Plotly) {
+    const sizes = new WeakMap();
+    const resizePlots = new ResizeObserver(entries => {
+      entries.forEach(entry => {
+        const target = entry.target;
+        const width = Math.round(entry.contentRect.width);
+        const height = Math.round(entry.contentRect.height);
+        if (!target.data || width <= 0 || height <= 0) return;
+        const previous = sizes.get(target);
+        if (previous && previous.width === width && previous.height === height) return;
+        sizes.set(target, { width, height });
+        requestAnimationFrame(() => {
+          if (!target.isConnected || target.clientWidth <= 0) return;
+          void Plotly.relayout(target, { width: target.clientWidth, height: target.clientHeight, autosize: false }).catch(error => console.error(error));
+        });
+      });
+    });
+    document.querySelectorAll('.plot').forEach(plot => resizePlots.observe(plot));
+  }
 
   $('hero-image').src = photos.cuenca.url;
   handleImages(document.querySelector('.hero-photo'));
