@@ -1307,8 +1307,8 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     }).join('');
     $('comparison').innerHTML = '<p class="small">El color vino resalta el menor precio y la mayor superficie entre las opciones seleccionadas.</p>'
       + '<div class="comparison-scroll"><table><thead><tr><th>Característica</th>'
-      + list.map(record => '<td>' + photoHtml(record, 'comparison-photo') + '<div class="comparison-heading">'
-        + escape(record.parish) + '</div><p class="small">ID ' + escape(record.id) + '</p>'
+      + list.map((record, index) => '<td>' + photoHtml(record, 'comparison-photo') + '<div class="comparison-heading">'
+        + 'Opción ' + (index + 1) + ' · ' + escape(record.parish) + '</div>'
         + '<button class="text-button" data-compare="' + escape(record.key) + '">Quitar de comparación</button></td>').join('')
       + '</tr></thead><tbody>' + tableRows + '<tr><th>Anuncio</th>' + list.map(record => '<td>'
         + link(record.url, 'Abrir anuncio ↗', 'button primary') + '</td>').join('')
@@ -1328,7 +1328,12 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   function renderComparisonAnalysis(list = state.data.records.filter(record => state.comparison.has(record.key))) {
     const preferences = comparisonPreferences();
     const result = C.compareOptions(list, preferences);
-    const label = record => record.parish + ' · ID ' + record.id;
+    const label = record => {
+      const details = [record.area !== null ? decimal(record.area) + ' m²' : '',
+        record.price !== null ? money(record.price) : ''].filter(Boolean);
+      return 'Opción ' + (list.indexOf(record) + 1) + ' · ' + record.parish
+        + (details.length ? ' (' + details.join(', ') + ')' : '');
+    };
     const rawTotal = Object.values(preferences.weights).reduce((sum, value) => sum + value, 0);
     Object.entries(preferences.weights).forEach(([key, value]) => {
       $('weight-' + key + '-value').textContent = rawTotal ? decimal(value / rawTotal * 100) + '%' : '0%';
@@ -1362,9 +1367,9 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
         + (record.area !== null ? 'Ofrece ' + decimal(record.area) + ' m². ' : '')
         + (record.unit !== null ? 'Pagas ' + money(record.unit) + ' por m².' : '');
       const comparisons = [
-        ['price', 'Frente al ID ' + runner.id + ', ', value => 'cuesta ' + money(value), 'menos', 'más'],
-        ['area', 'Frente al ID ' + runner.id + ', ', value => 'tiene ' + decimal(value) + ' m²', 'menos', 'más'],
-        ['unit', 'Por cada m², frente al ID ' + runner.id + ', ', value => 'pagas ' + money(value), 'menos', 'más']
+        ['price', 'Frente a ' + label(runner) + ', ', value => 'cuesta ' + money(value), 'menos', 'más'],
+        ['area', 'Frente a ' + label(runner) + ', ', value => 'tiene ' + decimal(value) + ' m²', 'menos', 'más'],
+        ['unit', 'Por cada m², frente a ' + label(runner) + ', ', value => 'pagas ' + money(value), 'menos', 'más']
       ];
       comparisons.forEach(([key, prefix, display, lower, higher]) => {
         if (!Number.isFinite(record[key]) || !Number.isFinite(runner[key])) return;
@@ -1387,10 +1392,12 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     $('comparison-advice').innerHTML = '<p class="advice-kicker">Recomendación automática · datos y preferencias</p><h3>'
       + escape(title) + '</h3><p>' + escape(description) + '</p>'
       + (facts.length ? '<ul>' + facts.map(fact => '<li>' + escape(fact) + '</li>').join('') + '</ul>' : '')
+      + (result.leaders?.length === 1 ? '<button type="button" class="button subtle" data-detail="'
+        + escape(result.leaders[0].record.key) + '">Ver ficha del terreno recomendado</button>' : '')
       + rejectedHtml + (warnings.length ? '<p class="advice-warning">' + escape(warnings.join(' ')) + '</p>' : '');
     $('comparison-graphs').hidden = !list.length;
     if (!list.length || state.view !== 'comparar' || !window.Plotly) return;
-    const labels = list.map(label);
+    const labels = list.map((record, index) => 'Opción ' + (index + 1) + ' · ' + record.parish);
     const winnerKey = result.leaders.length === 1 ? result.leaders[0].record.key : null;
     const markerColors = list.map(record => record.key === winnerKey ? colors.wine : colors.coral);
     const plotMetric = (key, titleText, formatter, chartId, readingId, higher) => {
@@ -1423,7 +1430,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     const scored = result.ranking.filter(item => item.score !== null);
     const partColors = [colors.wine, colors.red, colors.coral, colors.pink];
     drawPlot('compare-score-chart', scored.length ? result.criteria.filter(criterion => criterion.share > 0).map(criterion => ({
-      type: 'bar', orientation: 'h', name: criterion.label, y: scored.map(item => label(item.record)),
+      type: 'bar', orientation: 'h', name: criterion.label, y: scored.map(item => labels[list.indexOf(item.record)]),
       x: scored.map(item => item.parts.find(part => part.key === criterion.key).points),
       marker: { color: partColors[result.criteria.findIndex(item => item.key === criterion.key)] },
       customdata: scored.map(item => decimal(item.parts.find(part => part.key === criterion.key).points)),
@@ -1631,11 +1638,17 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   }
 
   function fitMap(inventoryOnly = false) {
-    if (!map || !parishLayer) return;
-    const keys = new Set(state.filtered.map(record => record.parishKey));
-    const selected = inventoryOnly ? parishLayer.getLayers().filter(shape => keys.has(shape.feature.properties.key))
-      : parishLayer.getLayers();
-    if (selected.length) map.fitBounds(L.featureGroup(selected).getBounds(), { padding: [25, 25], maxZoom: 14 });
+    if (!map || state.view !== 'explorar') return;
+    const keys = new Set((inventoryOnly && state.filtered.length ? state.filtered : state.data.records).map(record => record.parishKey));
+    const selected = (parishLayer?.getLayers() || []).filter(shape => keys.has(shape.feature.properties.key));
+    const bounds = selected.length ? L.latLngBounds(selected.map(shape => shape.getCenter())) : L.latLngBounds([]);
+    if (keys.has('santa isabel')) bounds.extend([-3.274, -79.316]);
+    if ([...keys].some(key => key !== 'santa isabel' && !geometryNames.has(key))) {
+      bounds.extend([-2.90, -79.01]);
+    }
+    if (!bounds.isValid()) bounds.extend([[-3.30, -79.34], [-2.84, -78.93]]);
+    map.invalidateSize({ pan: false });
+    map.fitBounds(bounds, { padding: [35, 35], maxZoom: 13, animate: false });
   }
 
   async function loadMap() {
@@ -1643,7 +1656,8 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       $('map-note').textContent = 'No se pudo cargar el mapa. Revisa tu conexión a internet.';
       return;
     }
-    map = L.map('map', { scrollWheelZoom: false }).setView([-2.97, -79.1], 10);
+    map = L.map('map', { scrollWheelZoom: false }).setView([-3.06, -79.14], 9);
+    fitMap(true);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(map);
@@ -2122,7 +2136,10 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     if (['explorar', 'comparar', 'analisis'].includes(name)) window.scrollTo({ top: 0, behavior: 'instant' });
     requestAnimationFrame(() => {
       if (state.view === 'explorar') {
-        map?.invalidateSize();
+        if (map) {
+          map.invalidateSize();
+          fitMap(true);
+        }
         drawExploreCharts();
       } else if (state.view === 'comparar') renderComparison();
       else { descriptivePlotRows = null; prepareAnalysis(); }
