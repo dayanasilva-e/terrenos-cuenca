@@ -437,7 +437,7 @@ footer { padding-bottom: 90px; }
           <p id="map-note" class="small" role="status">Cargando límites geográficos…</p>
         </section>
         <section class="panel">
-          <div class="section-top"><h3>Oferta por ubicación</h3><span class="small">Haz clic para filtrar</span></div>
+          <div class="section-top"><h3>Oferta por ubicación</h3><span class="small">Según tus filtros</span></div>
           <div id="parish-chart" class="plot medium" aria-label="Gráfico de barras de terrenos urbanos y rurales por ubicación"></div>
           <p id="parish-insight" class="chart-reading"></p>
         </section>
@@ -1335,6 +1335,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     else exploreParishes.add(key);
     syncExploreParishes();
     applyFilters();
+    fitMap(true);
   }
 
   function refreshParishOptions() {
@@ -1621,7 +1622,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   function drawExploreCharts() {
     if (!window.Plotly || state.view !== 'explorar') return;
     const groups = new Map();
-    C.filterRecords(state.data.records, { ...selectedFilters(), parishes: null }, state.favorites).forEach(record => {
+    state.filtered.forEach(record => {
       if (!groups.has(record.parishKey)) groups.set(record.parishKey, { name: record.parish, Urbana: 0, Rural: 0, 'Sin dato': 0, total: 0 });
       const group = groups.get(record.parishKey);
       group[record.zone]++;
@@ -1635,6 +1636,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       hovertemplate: '%{y}<br>%{x} registros<extra>' + zone + '</extra>'
     })), {
       barmode: 'stack', margin: { l: 100, r: 10, b: 35, t: 25 },
+      annotations: entries.length ? [] : [{ text: 'No hay terrenos con estos filtros', xref: 'paper', yref: 'paper', x: .5, y: .5, showarrow: false }],
       xaxis: { ...plotLayout.xaxis, tickformat: 'd', title: { text: 'Cantidad de terrenos' } },
       yaxis: { automargin: true }
     }).then(() => {
@@ -1648,7 +1650,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     const top = entries[entries.length - 1];
     const chosenNames = exploreParishNames();
     $('parish-insight').textContent = chosenNames.length
-      ? chosenNames.join(', ') + ' · ' + state.filtered.length + ' anuncios coinciden. Pulsa una barra para agregar o quitar su ubicación.'
+      ? chosenNames.join(', ') + ' · ' + state.filtered.length + ' anuncios coinciden. Para agregar zonas, usa los botones del mapa o el filtro de parroquias.'
       : top ? top[1].name + ' reúne ' + top[1].total + ' anuncios. Pulsa las barras para seleccionar varias ubicaciones.'
         : 'No hay anuncios que coincidan con tus filtros.';
     const prices = state.filtered.map(record => record.price).filter(Number.isFinite);
@@ -1725,35 +1727,35 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   }
 
   function renderLocationButtons() {
-    const overview = C.filterRecords(state.data.records, { ...selectedFilters(), parishes: null }, state.favorites);
+    const counts = visibleParishCounts();
     const names = new Map(state.data.records.map(record => [record.parishKey, record.parish]));
     $('map-locations').innerHTML = [...names].sort((a, b) => a[1].localeCompare(b[1], 'es'))
       .map(([key, name]) => '<button data-map-location="' + escape(key) + '" aria-pressed="'
-        + (exploreParishes.has(key)) + '">' + escape(name) + ' <strong>'
-        + overview.filter(record => record.parishKey === key).length + '</strong></button>').join('');
+        + exploreParishes.has(key) + '">' + escape(name)
+        + (!exploreParishes.size || exploreParishes.has(key) ? ' <strong>' + (counts.get(key) || 0) + '</strong>' : '')
+        + '</button>').join('');
   }
 
-  function zoomToParish(key) {
-    if (!parishLayer) return;
-    const layers = parishLayer.getLayers().filter(shape => shape.feature.properties.key === key);
-    if (layers.length) map.fitBounds(L.featureGroup(layers).getBounds(), { padding: [30, 30], maxZoom: 14 });
+  function visibleParishCounts() {
+    const counts = new Map();
+    state.filtered.forEach(record => counts.set(record.parishKey, (counts.get(record.parishKey) || 0) + 1));
+    return counts;
   }
 
   function updateMap() {
     if (!parishLayer) return;
-    const overview = C.filterRecords(state.data.records, { ...selectedFilters(), parishes: null }, state.favorites);
-    const counts = new Map();
-    overview.forEach(record => counts.set(record.parishKey, (counts.get(record.parishKey) || 0) + 1));
+    const counts = visibleParishCounts();
     mapLabels.clearLayers();
     const labelled = new Set();
     parishLayer.eachLayer(shape => {
       const key = shape.feature.properties.key;
       const count = counts.get(key) || 0;
       const selected = exploreParishes.has(key);
-      shape.setStyle({ fillColor: mapColor(count), fillOpacity: .72, weight: selected ? 3 : 1,
-        color: selected ? '#df704b' : '#8b536a' });
+      const excluded = exploreParishes.size > 0 && !selected;
+      shape.setStyle({ fillColor: mapColor(count), fillOpacity: excluded ? .12 : .72, weight: selected ? 3 : 1,
+        color: selected ? '#df704b' : '#8b536a', opacity: excluded ? .35 : 1 });
       const text = document.createElement('span');
-      text.textContent = shape.feature.properties.name + ' · ' + count + ' registros';
+      text.textContent = shape.feature.properties.name + ' · ' + (excluded ? 'fuera de la selección' : count + ' anuncios con tus filtros');
       shape.setTooltipContent(text);
       if (count && !labelled.has(key)) {
         labelled.add(key);
@@ -1767,7 +1769,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     $('map-note').textContent = missing
       ? missing + ' registros quedan en las fichas sin límite geográfico asociado.'
       : (exploreParishes.size
-        ? 'El contorno naranja marca tu selección. Los conteos del mapa muestran también otras zonas con el resto de tus filtros. '
+        ? 'El contorno naranja marca tu selección. Las etiquetas muestran los anuncios que coinciden con todos tus filtros. '
         : 'Selecciona una zona del mapa para filtrar. ')
         + 'Santa Isabel se representa con el límite de su cabecera cantonal.';
   }
@@ -2765,8 +2767,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     if (locationButton) {
       const key = locationButton.dataset.mapLocation;
       toggleExploreParish(key);
-      if (exploreParishes.size) zoomToParish(key);
-      else fitMap(true);
+
     }
   });
   ['filter-zone', 'filter-price', 'filter-area', 'filter-services',
@@ -2779,6 +2780,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     exploreParishes.clear();
     syncExploreParishes();
     applyFilters();
+    fitMap();
   });
   $('clear-filters').addEventListener('click', clearFilters);
   $('sort').addEventListener('change', () => { state.page = 0; renderCards(); });
