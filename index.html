@@ -341,6 +341,11 @@ footer { padding-bottom: 90px; }
   .distribution-variable { width: 100%; max-width: 100%; }
   .distribution-charts .plot { height: 285px; }
 }
+.explore-parishes { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.explore-parishes[open] { grid-column: 1 / -1; }
+.explore-parishes .text-button { margin-top: 8px; }
+.shape-coefficients { margin-top: 18px; }
+.shape-coefficients .plot { height: 265px; }
 </style>
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="https://cdn.plot.ly/plotly-4.1.1.min.js"></script>
@@ -388,7 +393,7 @@ footer { padding-bottom: 90px; }
           <button class="text-button" id="clear-filters">Limpiar filtros</button>
         </div>
         <div class="filter-grid">
-          <label>Parroquia o sector<select id="filter-parish"><option value="">Todas las ubicaciones</option></select></label>
+          <details class="method explore-parishes"><summary>Parroquias o sectores · <span id="filter-parish-summary">Todas</span></summary><div id="filter-parishes" class="location-options" role="group" aria-label="Parroquias o sectores"></div><button type="button" class="text-button" id="clear-parishes">Ver todas las ubicaciones</button></details>
           <label>Tipo de zona<select id="filter-zone"><option value="">Urbana y rural</option><option>Urbana</option><option>Rural</option><option>Sin dato</option></select></label>
           <label>Precio máximo · USD<input id="filter-price" type="number" min="0" step="any" placeholder="Ej. 20000"></label>
           <label>Superficie mínima · m²<input id="filter-area" type="number" min="0" step="any" placeholder="Ej. 250"></label>
@@ -545,14 +550,18 @@ footer { padding-bottom: 90px; }
           <div><h3>¿Dónde se concentran los valores?</h3><div id="shape-histogram" class="plot" role="img" aria-label="Histograma con media y mediana"></div><p id="shape-histogram-reading" class="chart-reading" aria-live="polite"></p></div>
           <div><h3 id="shape-box-title">Dispersión y posibles atípicos</h3><div id="shape-box" class="plot" role="img" aria-label="Diagrama de cajas con posibles valores atípicos"></div><p id="shape-box-reading" class="chart-reading" aria-live="polite"></p></div>
         </div>
+        <div class="two-charts distribution-charts shape-coefficients">
+          <div><h3>Asimetría de Pearson</h3><p class="small">Negativa · Aproximadamente simétrica · Positiva</p><div id="skew-chart" class="plot" aria-label="Asimetría de Pearson con referencia en cero"></div><p id="skew-chart-reading" class="chart-reading" aria-live="polite"></p></div>
+          <div><h3>Curtosis de la distribución</h3><p class="small">Platicúrtica · Mesocúrtica · Leptocúrtica</p><div id="kurt-chart" class="plot" aria-label="Exceso de curtosis con referencia en cero"></div><p id="kurt-chart-reading" class="chart-reading" aria-live="polite"></p></div>
+        </div>
         <details class="method"><summary>Ver tabla de distribución y fórmulas</summary>
           <div id="shape-table" class="comparison-scroll"></div>
           <p><strong>Asimetría de Pearson (segundo coeficiente)</strong> = 3 × (media − mediana) / desviación estándar muestral. <strong>Exceso de curtosis</strong> = momento central cuarto / varianza poblacional² − 3. Se muestra desde 4 datos con variación. Una distribución normal tiene exceso 0.</p>
           <p>Los cuartiles se interpolan linealmente. Se marcan como posibles atípicos los valores por debajo de Q1 − 1,5 × RIC o por encima de Q3 + 1,5 × RIC. Los bigotes terminan en las observaciones extremas dentro de esos límites.</p>
         </details>
-        <details class="method"><summary>Ver medidas de X e Y usadas en la regresión</summary>
+        <section class="study-section"><h3>Medidas descriptivas de X e Y</h3>
           <div id="dispersion-table" class="comparison-scroll"></div><p id="dispersion-reading" class="chart-reading"></p>
-        </details>
+        </section>
         <button type="button" class="text-button analysis-help" data-help-question="Explícame la distribución actual, su asimetría, curtosis y los posibles atípicos.">Preguntar sobre esta distribución ↗</button>
       </section>
       <section class="panel study-section" id="association-section">
@@ -803,6 +812,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     const search = normalize(filters.search);
     return records.filter(record =>
       (!filters.parish || record.parishKey === filters.parish) &&
+      (!filters.parishes?.size || filters.parishes.has(record.parishKey)) &&
       (!filters.zone || record.zone === filters.zone) &&
       (filters.price === null || (record.price !== null && record.price <= filters.price)) &&
       (filters.area === null || (record.area !== null && record.area >= filters.area)) &&
@@ -1270,10 +1280,12 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     $('global-message').textContent = text;
   }
 
+  const exploreParishes = new Set();
+
   function selectedFilters() {
     const numeric = id => $(id).value === '' ? null : C.number($(id).value, 'dot');
     return {
-      parish: $('filter-parish').value, zone: $('filter-zone').value,
+      parishes: exploreParishes, zone: $('filter-zone').value,
       price: numeric('filter-price'), area: numeric('filter-area'),
       services: $('filter-services').value, sewer: $('filter-sewer').value,
       shape: $('filter-shape').value, search: $('filter-search').value,
@@ -1308,12 +1320,35 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     }, { once: true }));
   }
 
+  function exploreParishNames() {
+    return locationsOf(state.data.records).filter(([key]) => exploreParishes.has(key)).map(([, name]) => name);
+  }
+
+  function syncExploreParishes() {
+    $('filter-parishes').querySelectorAll('input').forEach(input => { input.checked = exploreParishes.has(input.value); });
+    $('filter-parish-summary').textContent = exploreParishNames().join(', ') || 'Todas';
+  }
+
+  function toggleExploreParish(key) {
+    if (!key) return;
+    if (exploreParishes.has(key)) exploreParishes.delete(key);
+    else exploreParishes.add(key);
+    syncExploreParishes();
+    applyFilters();
+  }
+
   function refreshParishOptions() {
-    const previous = $('filter-parish').value;
-    const names = new Map(state.data.records.map(record => [record.parishKey, record.parish]));
-    $('filter-parish').replaceChildren(new Option('Todas las ubicaciones', ''),
-      ...[...names].sort((a, b) => a[1].localeCompare(b[1], 'es')).map(([key, name]) => new Option(name, key)));
-    if (names.has(previous)) $('filter-parish').value = previous;
+    exploreParishes.clear();
+    $('filter-parishes').replaceChildren(...locationsOf(state.data.records).map(([key, name]) => {
+      const label = document.createElement('label');
+      label.className = 'check-label';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = key;
+      label.append(input, document.createTextNode(name));
+      return label;
+    }));
+    syncExploreParishes();
   }
 
   function renderMetrics() {
@@ -1586,7 +1621,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   function drawExploreCharts() {
     if (!window.Plotly || state.view !== 'explorar') return;
     const groups = new Map();
-    state.filtered.forEach(record => {
+    C.filterRecords(state.data.records, { ...selectedFilters(), parishes: null }, state.favorites).forEach(record => {
       if (!groups.has(record.parishKey)) groups.set(record.parishKey, { name: record.parish, Urbana: 0, Rural: 0, 'Sin dato': 0, total: 0 });
       const group = groups.get(record.parishKey);
       group[record.zone]++;
@@ -1607,21 +1642,15 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       chart.removeAllListeners('plotly_click');
       chart.on('plotly_click', event => {
         const key = event.points[0]?.customdata;
-        $('filter-parish').value = $('filter-parish').value === key ? '' : key;
-        applyFilters();
+        toggleExploreParish(key);
       });
     });
     const top = entries[entries.length - 1];
-    const chosenKey = $('filter-parish').value;
-    const chosenName = chosenKey ? state.data.records.find(record => record.parishKey === chosenKey)?.parish : '';
-    $('parish-insight').textContent = !top
-      ? 'No hay terrenos' + (chosenName ? ' en ' + chosenName : '') + ' que coincidan con tus filtros.'
-      : chosenKey
-        ? top[1].name + ' tiene ' + top[1].total + ' registros con tus filtros: '
-          + top[1].Urbana + ' urbanos y ' + top[1].Rural + ' rurales'
-          + (top[1]['Sin dato'] ? ', y ' + top[1]['Sin dato'] + ' sin zona registrada' : '')
-          + '. Para comparar todas las ubicaciones, elige «Todas las ubicaciones» en el filtro.'
-        : top[1].name + ' reúne ' + top[1].total + ' opciones con tu presupuesto y condiciones. Pulsa una barra para ver sus registros.';
+    const chosenNames = exploreParishNames();
+    $('parish-insight').textContent = chosenNames.length
+      ? chosenNames.join(', ') + ' · ' + state.filtered.length + ' anuncios coinciden. Pulsa una barra para agregar o quitar su ubicación.'
+      : top ? top[1].name + ' reúne ' + top[1].total + ' anuncios. Pulsa las barras para seleccionar varias ubicaciones.'
+        : 'No hay anuncios que coincidan con tus filtros.';
     const prices = state.filtered.map(record => record.price).filter(Number.isFinite);
     drawPlot('price-chart', [{ type: 'histogram', x: prices, nbinsx: 12,
       marker: { color: colors.red, line: { color: '#fff', width: 1 } },
@@ -1696,11 +1725,11 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   }
 
   function renderLocationButtons() {
-    const overview = C.filterRecords(state.data.records, { ...selectedFilters(), parish: '' }, state.favorites);
+    const overview = C.filterRecords(state.data.records, { ...selectedFilters(), parishes: null }, state.favorites);
     const names = new Map(state.data.records.map(record => [record.parishKey, record.parish]));
     $('map-locations').innerHTML = [...names].sort((a, b) => a[1].localeCompare(b[1], 'es'))
       .map(([key, name]) => '<button data-map-location="' + escape(key) + '" aria-pressed="'
-        + ($('filter-parish').value === key) + '">' + escape(name) + ' <strong>'
+        + (exploreParishes.has(key)) + '">' + escape(name) + ' <strong>'
         + overview.filter(record => record.parishKey === key).length + '</strong></button>').join('');
   }
 
@@ -1712,7 +1741,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
 
   function updateMap() {
     if (!parishLayer) return;
-    const overview = C.filterRecords(state.data.records, { ...selectedFilters(), parish: '' }, state.favorites);
+    const overview = C.filterRecords(state.data.records, { ...selectedFilters(), parishes: null }, state.favorites);
     const counts = new Map();
     overview.forEach(record => counts.set(record.parishKey, (counts.get(record.parishKey) || 0) + 1));
     mapLabels.clearLayers();
@@ -1720,7 +1749,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     parishLayer.eachLayer(shape => {
       const key = shape.feature.properties.key;
       const count = counts.get(key) || 0;
-      const selected = $('filter-parish').value === key;
+      const selected = exploreParishes.has(key);
       shape.setStyle({ fillColor: mapColor(count), fillOpacity: .72, weight: selected ? 3 : 1,
         color: selected ? '#df704b' : '#8b536a' });
       const text = document.createElement('span');
@@ -1737,7 +1766,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     const missing = state.filtered.filter(record => !geometryNames.has(record.parishKey)).length;
     $('map-note').textContent = missing
       ? missing + ' registros quedan en las fichas sin límite geográfico asociado.'
-      : ($('filter-parish').value
+      : (exploreParishes.size
         ? 'El contorno naranja marca tu selección. Los conteos del mapa muestran también otras zonas con el resto de tus filtros. '
         : 'Selecciona una zona del mapa para filtrar. ')
         + 'Santa Isabel se representa con el límite de su cabecera cantonal.';
@@ -1800,8 +1829,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       onEachFeature(feature, shape) {
         shape.bindTooltip('');
         shape.on('click', () => {
-          $('filter-parish').value = $('filter-parish').value === feature.properties.key ? '' : feature.properties.key;
-          applyFilters();
+          toggleExploreParish(feature.properties.key);
         });
       }
     }).addTo(map);
@@ -1897,23 +1925,23 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
 
   function analysisRows() {
     const filtersOn = $('analysis-filtered').checked;
-    // Una selección de ubicaciones aquí reemplaza el sector individual de Explorar.
+    // Una selección de ubicaciones aquí reemplaza las ubicaciones de Explorar.
     const candidates = !filtersOn ? state.data.records : !analysisSelection.size ? state.filtered
-      : C.filterRecords(state.data.records, { ...selectedFilters(), parish: '' }, state.favorites);
+      : C.filterRecords(state.data.records, { ...selectedFilters(), parishes: null }, state.favorites);
     return analysisSelection.size ? candidates.filter(row => analysisSelection.has(row.parishKey)) : candidates;
   }
 
   function refreshAnalysisScope(rows) {
     const names = locationsOf(state.data.records).filter(([key]) => analysisSelection.has(key)).map(([, name]) => name);
     $('analysis-location-label').textContent = names.length ? 'Ubicaciones · ' + names.length + ' seleccionadas' : 'Ubicaciones · Todas';
-    const inherited = $('analysis-filtered').checked && !names.length ? $('filter-parish').selectedOptions[0]?.textContent : '';
+    const inherited = $('analysis-filtered').checked && !names.length ? exploreParishNames().join(', ') : '';
     $('analysis-scope-status').textContent = (names.join(', ') || inherited || 'Todas las ubicaciones') + ' · '
       + rows.length + (rows.length === 1 ? ' anuncio' : ' anuncios');
     const note = $('analysis-filter-note');
     note.hidden = !$('analysis-filtered').checked;
     const filters = selectedFilters();
     const active = [
-      !analysisSelection.size && filters.parish ? $('filter-parish').selectedOptions[0]?.textContent : '',
+      !analysisSelection.size && filters.parishes.size ? exploreParishNames().join(', ') : '',
       filters.price === null ? '' : 'hasta ' + money(filters.price),
       filters.area === null ? '' : 'desde ' + decimal(filters.area) + ' m²',
       filters.zone,
@@ -1925,7 +1953,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       filters.status === 'all' ? '' : filters.status === 'inventory' ? 'oferta activa o sin confirmar' : 'solo disponibles'
     ].filter(Boolean);
     note.textContent = (active.length ? 'Filtros aplicados: ' + active.join(' · ') + '. ' : 'Sin filtros adicionales. ')
-      + (analysisSelection.size && filters.parish ? 'Se usan las ubicaciones elegidas en Análisis.' : '');
+      + (analysisSelection.size && filters.parishes.size ? 'Se usan las ubicaciones elegidas en Análisis.' : '');
   }
 
   function colorForLocation(key) {
@@ -2055,6 +2083,32 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     });
   }
 
+  function drawShapeCoefficient(id, groups, key, tolerance, labels, guide) {
+    const measured = groups.filter(group => Number.isFinite(group.stats[key]));
+    const wording = value => labels[value < -tolerance ? 0 : value > tolerance ? 2 : 1];
+    const values = measured.map(group => group.stats[key]);
+    const span = Math.max(tolerance * 2, ...values.map(Math.abs));
+    distributionChart(id, [{
+      type: 'bar', orientation: 'h', y: measured.map(group => group.name), x: values,
+      marker: { color: values.map(value => value < -tolerance ? '#307369' : value > tolerance ? colors.wine : colors.gray) },
+      customdata: values.map(value => format(value) + ' · ' + wording(value)),
+      hovertemplate: '%{y}<br>%{customdata}<extra></extra>'
+    }], {
+      showlegend: false,
+      xaxis: { ...plotLayout.xaxis, range: [Math.min(-span * .16, ...values) - span * .04, Math.max(span * .16, ...values) + span * .04], title: { text: 'Referencia: 0' } },
+      yaxis: { ...plotLayout.yaxis, autorange: 'reversed' },
+      shapes: [
+        { type: 'rect', x0: -tolerance, x1: tolerance, yref: 'paper', y0: 0, y1: 1, fillcolor: '#f4e5ea', line: { width: 0 }, layer: 'below' },
+        { type: 'line', x0: 0, x1: 0, yref: 'paper', y0: 0, y1: 1, line: { color: '#6d5360', dash: 'dot' } }
+      ],
+      annotations: values.length ? [] : [{ text: 'Medida no definida', xref: 'paper', yref: 'paper', x: .5, y: .5, showarrow: false }]
+    });
+    $(id + '-reading').textContent = groups.map(({ name, stats }) => {
+      const value = stats[key];
+      return name + ': ' + (Number.isFinite(value) ? wording(value) + ' (' + format(value) + ')' : 'no definida');
+    }).join(' · ') + '. ' + guide + (groups.some(group => group.stats.n < 10) ? ' Interpreta con cautela los grupos con menos de 10 observaciones.' : '');
+  }
+
   function updateDistribution(rows) {
     if (state.view !== 'analisis') return;
     const key = $('shape-variable').value;
@@ -2076,7 +2130,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     $('shape-box-title').textContent = grouped ? 'Dispersión y posibles atípicos por ubicación' : 'Dispersión y posibles atípicos';
     if (!all) {
       const message = rows.length ? 'La variable seleccionada no tiene datos válidos en estos anuncios.' : 'No hay anuncios que coincidan con estos filtros.';
-      for (const id of ['shape-histogram', 'shape-box']) {
+      for (const id of ['shape-histogram', 'shape-box', 'skew-chart', 'kurt-chart']) {
         distributionChart(id, [], { annotations: [{ text: 'Sin datos para graficar', xref: 'paper', yref: 'paper', x: .5, y: .5, showarrow: false }] });
         $(id + '-reading').textContent = message;
       }
@@ -2084,7 +2138,14 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     }
     $('shape-histogram-reading').textContent = drawHistogram(all, variable, central && !$('shape-central').disabled)
       + (rows.length > all.n ? ' Se omitieron ' + (rows.length - all.n) + ' anuncios sin dato válido para esta variable.' : '');
-    drawShapeBoxes(grouped ? validGroups : [total], variable);
+    const chartGroups = grouped ? validGroups : [total];
+    drawShapeBoxes(chartGroups, variable);
+    drawShapeCoefficient('skew-chart', chartGroups, 'pearsonSkew', .05, [
+      'Asimetría negativa (a la izquierda)', 'Aproximadamente simétrica según Pearson', 'Asimetría positiva (a la derecha)'
+    ], 'El signo indica hacia qué lado se desplaza la media respecto de la mediana. La franja clara señala valores cercanos a cero (±0,05).');
+    drawShapeCoefficient('kurt-chart', chartGroups, 'excessKurtosis', .1, [
+      'Platicúrtica (colas más ligeras)', 'Aproximadamente mesocúrtica', 'Leptocúrtica (mayor peso de valores extremos)'
+    ], 'El cero corresponde a la curtosis de la normal. La franja clara usa ±0,10 como referencia descriptiva de cercanía a cero.');
     $('shape-box-reading').textContent = boxReading(validGroups, all, variable, grouped);
   }
 
@@ -2506,7 +2567,9 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   }
 
   function clearFilters() {
-    ['filter-parish', 'filter-zone', 'filter-price', 'filter-area', 'filter-services',
+    exploreParishes.clear();
+    syncExploreParishes();
+    ['filter-zone', 'filter-price', 'filter-area', 'filter-services',
       'filter-sewer', 'filter-shape', 'filter-search'].forEach(id => { $(id).value = ''; });
     $('filter-status').value = 'inventory';
     $('filter-favorites').checked = false;
@@ -2701,15 +2764,22 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     const locationButton = event.target.closest('[data-map-location]');
     if (locationButton) {
       const key = locationButton.dataset.mapLocation;
-      $('filter-parish').value = $('filter-parish').value === key ? '' : key;
-      applyFilters();
-      if ($('filter-parish').value) zoomToParish(key);
+      toggleExploreParish(key);
+      if (exploreParishes.size) zoomToParish(key);
       else fitMap(true);
     }
   });
-  ['filter-parish', 'filter-zone', 'filter-price', 'filter-area', 'filter-services',
+  ['filter-zone', 'filter-price', 'filter-area', 'filter-services',
     'filter-sewer', 'filter-shape', 'filter-search', 'filter-status', 'filter-favorites']
     .forEach(id => $(id).addEventListener('input', applyFilters));
+  $('filter-parishes').addEventListener('change', event => {
+    if (event.target.matches('input[type="checkbox"]')) toggleExploreParish(event.target.value);
+  });
+  $('clear-parishes').addEventListener('click', () => {
+    exploreParishes.clear();
+    syncExploreParishes();
+    applyFilters();
+  });
   $('clear-filters').addEventListener('click', clearFilters);
   $('sort').addEventListener('change', () => { state.page = 0; renderCards(); });
   $('previous').addEventListener('click', () => { state.page--; renderCards(); });
