@@ -314,10 +314,38 @@ footer { padding-bottom: 90px; }
 @media (max-height: 600px) { .help-panel { top: 10px; bottom: 10px; height: auto; } .help-heading { padding: 10px 16px; } .help-scope { display: none; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
-  </style>
+  
+.analysis-scope-head { align-items: start; }
+.analysis-scope-head .small { margin-bottom: 0; }
+.scope-locations { margin: 12px 0; }
+.location-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.location-options .check-label { min-height: 44px; padding: 8px 12px; border: 1px solid #e8cbd8; border-radius: 12px; background: #fff; }
+.location-options .check-label:has(input:checked) { background: #f5e6ed; border-color: var(--wine); }
+.location-options input, #analysis-filtered { accent-color: var(--wine); }
+.analysis-explore-check { margin: 12px 0; display: inline-flex; }
+.analysis-variables .analysis-controls { margin-top: 12px; }
+.distribution-variable { min-width: min(220px, 100%); }
+.distribution-variable select { margin-top: 5px; display: block; width: 100%; }
+.distribution-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.segmented { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 12px; border: 1px solid #ead4df; }
+.segmented button { color: var(--wine); background: white; border: 0; border-radius: 9px; min-height: 40px; padding: 7px 12px; }
+.segmented button[aria-pressed="true"], #shape-central[aria-pressed="true"] { background: var(--wine); color: white; }
+.distribution-charts > div { min-width: 0; }
+.distribution-charts .plot { height: 320px; }
+.analysis-help { margin: 12px 0 0; }
+.analysis-cost { padding: 16px 20px; }
+.analysis-cost > summary { cursor: pointer; font-weight: 700; color: var(--wine); }
+.analysis-cost .section-heading { margin: 18px 0 12px; }
+@media (max-width: 650px) {
+  .analysis-scope-head { align-items: stretch; }
+  .distribution-variable { width: 100%; max-width: 100%; }
+  .distribution-charts .plot { height: 285px; }
+}
+</style>
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="https://cdn.plot.ly/plotly-4.1.1.min.js"></script>
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script defer src="./asistente-ia-config.js"></script>
 </head>
 <body>
   <a href="#main" class="skip">Ir al contenido</a>
@@ -475,32 +503,57 @@ footer { padding-bottom: 90px; }
     </section>
 
     <section id="view-analisis" class="view" aria-labelledby="analysis-title" hidden>
-      <div class="page-heading"><p class="eyebrow dark">ANÁLISIS ESTADÍSTICO</p><h1 id="analysis-title">Del metraje al valor del terreno.</h1><p>Estudia cuánto varían las observaciones, cómo se relacionan y qué tan bien puede estimarlas una recta.</p></div>
-      <nav class="analysis-sections" aria-label="Contenido del estudio"><a href="#dispersion-section">Dispersión</a><a href="#association-section">Relación y regresión</a><a href="#cost-section">Costo interactivo</a><a href="#residual-section">Error y residuos</a><a href="#conclusion-section">Conclusiones</a></nav>
+      <div class="page-heading"><p class="eyebrow dark">ANÁLISIS ESTADÍSTICO</p><h1 id="analysis-title">Análisis de terrenos</h1><p>Compara ubicaciones, entiende la distribución de los datos y explora cuánto se puede explicar con una recta.</p></div>
+      <nav class="analysis-sections" aria-label="Contenido del estudio"><a href="#dispersion-section">Distribución</a><a href="#association-section">Relación y regresión</a><a href="#residual-section">Error y residuos</a><a href="#conclusion-section">Conclusiones</a></nav>
+
       <section class="panel">
-        <div class="analysis-controls">
-          <label>Variable explicativa · X<select id="analysis-x"></select></label>
-          <label>Variable respuesta · Y<select id="analysis-y"></select></label>
-          <label class="check-label"><input type="checkbox" id="analysis-filtered">Usar los filtros de Explorar</label>
-          <button class="button primary" id="best-model">Encontrar el mejor modelo</button>
+        <div class="section-top analysis-scope-head">
+          <div><h2>Elige qué terrenos analizar</h2><p id="analysis-scope-status" class="small" role="status"></p></div>
+          <button class="button subtle" type="button" id="analysis-clear">Restablecer selección</button>
         </div>
+        <details class="method scope-locations" id="analysis-location-picker">
+          <summary><span id="analysis-location-label">Ubicaciones</span></summary>
+          <div id="analysis-locations" class="location-options" aria-label="Ubicaciones del análisis"></div>
+        </details>
+        <label class="check-label analysis-explore-check"><input type="checkbox" id="analysis-filtered">Usar los filtros de Explorar</label>
+        <p id="analysis-filter-note" class="small" hidden></p>
+        <details class="method analysis-variables"><summary>Elegir variables de la regresión</summary>
+          <div class="analysis-controls">
+            <label>Variable explicativa · X<select id="analysis-x"></select></label>
+            <label>Variable respuesta · Y<select id="analysis-y"></select></label>
+            <button id="rubric-variables" type="button" class="text-button">Volver a Superficie → Precio</button>
+          </div>
+          <p id="variable-identification" class="chart-reading"></p>
+        </details>
         <p id="analysis-note" class="small" role="status"></p>
-        <p id="variable-identification" class="chart-reading"></p>
-        <button id="rubric-variables" class="text-button">Estudiar Metraje → Valor con toda la base</button>
       </section>
-      <div class="metrics">
-        <div class="metric"><span>Ajuste de tu modelo · R²</span><strong id="analysis-r2">—</strong><small id="analysis-r2-note"></small></div>
-        <div class="metric"><span>Error de tu modelo · J</span><strong id="analysis-cost">—</strong><small>Cuanto más bajo, mejor</small></div>
-        <div class="metric"><span>Mejor R² lineal</span><strong id="analysis-best">—</strong><small>Con las mismas filas y variables</small></div>
-        <div class="metric"><span>Filas analizadas</span><strong id="analysis-count">—</strong><small id="analysis-excluded"></small></div>
-      </div>
       <section class="panel study-section" id="dispersion-section" aria-labelledby="dispersion-title">
-        <p class="eyebrow dark">01 · ¿CUÁNTO VARÍAN LOS DATOS?</p><h2 id="dispersion-title">Medidas de dispersión de X e Y</h2>
-        <p class="small">Se calculan sobre los mismos pares válidos del modelo. Varianza y covarianza muestrales: divisor n − 1. El CV es s / media × 100; se presenta cuando la media es positiva y debe interpretarse en variables de razón.</p>
-        <div id="dispersion-table" class="comparison-scroll"></div>
-        <div class="two-charts extra-charts"><div><h3 id="dispersion-x-title">Variable X</h3><div id="dispersion-x-chart" class="plot dispersion-plot" aria-label="Rango, varianza, desviación y coeficiente de variación de X"></div></div><div><h3 id="dispersion-y-title">Variable Y</h3><div id="dispersion-y-chart" class="plot dispersion-plot" aria-label="Rango, varianza, desviación y coeficiente de variación de Y"></div></div></div>
-        <p class="small">Cada medida tiene su propia escala y sus unidades. La longitud de barras de distintas filas o variables no se compara directamente. El coeficiente de variación permite comparar dispersión relativa cuando ambas variables tienen una escala de razón y media positiva.</p>
-        <p id="dispersion-reading" class="chart-reading"></p>
+        <div class="section-top">
+          <div><h2 id="dispersion-title">¿Cómo se distribuyen los terrenos?</h2><p class="small">Elige qué medir. Los gráficos usan las filas de tu selección con dato válido para esta variable.</p></div>
+          <label class="distribution-variable">Variable<select id="shape-variable">
+            <option value="price">Precio total (USD)</option><option value="area">Superficie (m²)</option><option value="unit">Precio por m² (USD/m²)</option>
+          </select></label>
+        </div>
+        <div class="distribution-actions">
+          <div class="segmented" role="group" aria-label="Agrupar la distribución">
+            <button type="button" id="shape-combined" aria-pressed="true">En conjunto</button>
+            <button type="button" id="shape-grouped" aria-pressed="false">Por ubicación</button>
+          </div>
+          <button type="button" class="button subtle" id="shape-central" aria-pressed="false">Ver el 90 % central</button>
+        </div>
+        <div class="two-charts distribution-charts">
+          <div><h3>¿Dónde se concentran los valores?</h3><div id="shape-histogram" class="plot" role="img" aria-label="Histograma con media y mediana"></div><p id="shape-histogram-reading" class="chart-reading" aria-live="polite"></p></div>
+          <div><h3 id="shape-box-title">Dispersión y posibles atípicos</h3><div id="shape-box" class="plot" role="img" aria-label="Diagrama de cajas con posibles valores atípicos"></div><p id="shape-box-reading" class="chart-reading" aria-live="polite"></p></div>
+        </div>
+        <details class="method"><summary>Ver tabla de distribución y fórmulas</summary>
+          <div id="shape-table" class="comparison-scroll"></div>
+          <p><strong>Asimetría de Pearson (segundo coeficiente)</strong> = 3 × (media − mediana) / desviación estándar muestral. <strong>Exceso de curtosis</strong> = momento central cuarto / varianza poblacional² − 3. Se muestra desde 4 datos con variación. Una distribución normal tiene exceso 0.</p>
+          <p>Los cuartiles se interpolan linealmente. Se marcan como posibles atípicos los valores por debajo de Q1 − 1,5 × RIC o por encima de Q3 + 1,5 × RIC. Los bigotes terminan en las observaciones extremas dentro de esos límites.</p>
+        </details>
+        <details class="method"><summary>Ver medidas de X e Y usadas en la regresión</summary>
+          <div id="dispersion-table" class="comparison-scroll"></div><p id="dispersion-reading" class="chart-reading"></p>
+        </details>
+        <button type="button" class="text-button analysis-help" data-help-question="Explícame la distribución actual, su asimetría, curtosis y los posibles atípicos.">Preguntar sobre esta distribución ↗</button>
       </section>
       <section class="panel study-section" id="association-section">
         <p class="eyebrow dark">02 · ¿SE MUEVEN JUNTAS?</p><h2>Covarianza, Pearson y regresión</h2>
@@ -516,8 +569,20 @@ footer { padding-bottom: 90px; }
         <div id="relation-chart" class="plot large" aria-label="Dispersión de las variables con regresión lineal"></div>
         <p id="relation-reading" class="chart-reading"></p>
         <p id="model-equation" class="equation"></p>
+        <div class="actions">
+          <button class="button subtle" type="button" id="relation-central" aria-pressed="false">Acercar a los valores centrales</button>
+          <button class="text-button" type="button" data-help-question="¿Qué significa el R² y el RMSE de la regresión con estos filtros?">Preguntar sobre esta regresión ↗</button>
+        </div>
       </section>
-      <div class="section-heading" id="cost-section"><div><p class="eyebrow dark">03 · PRUEBA TUS PROPIOS PARÁMETROS</p><h2>Explora cómo mejorar la recta</h2><p class="muted">Busca un J menor y un R² más cercano a 1. El botón de mejor modelo encuentra θ₀ y θ₁ óptimos.</p></div><button class="button subtle" id="zero-model">Empezar con θ₀ y θ₁ en cero</button></div>
+      <details class="panel analysis-cost" id="cost-section">
+      <summary>Laboratorio de regresión · mover θ y ver el costo</summary>
+      <div class="metrics">
+        <div class="metric"><span>R² de tu recta</span><strong id="analysis-r2">—</strong><small id="analysis-r2-note"></small></div>
+        <div class="metric"><span>Costo J de tu recta</span><strong id="analysis-cost">—</strong></div>
+        <div class="metric"><span>Mejor R² lineal</span><strong id="analysis-best">—</strong></div>
+        <div class="metric"><span>Pares de la regresión</span><strong id="analysis-count">—</strong><small id="analysis-excluded"></small></div>
+      </div>
+      <div class="section-heading"><div><p class="eyebrow dark">03 · PRUEBA TUS PROPIOS PARÁMETROS</p><h2>Explora cómo mejorar la recta</h2><p class="muted">Busca un J menor y un R² más cercano a 1. El botón de mejor modelo encuentra θ₀ y θ₁ óptimos.</p></div><div class="actions"><button class="button primary" id="best-model">Restaurar mejor ajuste</button><button class="button subtle" id="zero-model">Poner θ₀ y θ₁ en cero</button></div></div>
       <div class="two-charts">
         <section class="panel">
           <h3>Valor base · θ₀</h3><p class="small">El valor estimado de Y cuando X vale cero.</p>
@@ -541,6 +606,7 @@ footer { padding-bottom: 90px; }
         </div>
         <p id="surface-reading" class="chart-reading"></p>
       </section>
+      </details>
       <section class="panel study-section" id="residual-section">
         <p class="eyebrow dark">04 · ¿CUÁNTO SE EQUIVOCA LA RECTA?</p><h2>Error Medio Cuadrático y residuos</h2>
         <div class="metrics">
@@ -550,13 +616,12 @@ footer { padding-bottom: 90px; }
           <div class="metric"><span>Error absoluto medio · MAE</span><strong id="mae-value">—</strong><small>Promedio de distancias a la recta</small></div>
         </div>
         <p id="mse-reading" class="chart-reading"></p>
-        <div class="two-charts extra-charts"><div><h3>Residuos frente a valores estimados</h3><div id="residual-chart" class="plot" aria-label="Residuos frente a predicciones, con línea de cero"></div></div><div><h3>Distribución de los residuos</h3><div id="residual-histogram" class="plot" aria-label="Histograma de errores del modelo"></div></div></div>
-        <p id="residual-reading" class="chart-reading"></p>
+        <div class="two-charts extra-charts"><div><h3>Residuos frente a valores estimados</h3><div id="residual-chart" class="plot" aria-label="Residuos frente a predicciones, con línea de cero"></div><p id="residual-reading" class="chart-reading"></p></div><div><h3>Distribución de los residuos</h3><div id="residual-histogram" class="plot" aria-label="Histograma de errores del modelo"></div><p id="residual-histogram-reading" class="chart-reading"></p></div></div>
       </section>
       <section class="panel study-section">
         <p class="eyebrow dark">05 · ¿SIRVE PARA ESTIMAR NUEVOS DATOS?</p><h2>Capacidad predictiva</h2>
-        <p id="validation-reading" class="chart-reading"></p>
         <div id="validation-chart" class="plot" aria-label="EMC del ajuste, validación y referencia del promedio"></div>
+        <p id="validation-reading" class="chart-reading"></p>
         <details class="method"><summary>Cómo se comprueba fuera del ajuste</summary><p>Se utiliza validación cruzada de cinco grupos con mezcla reproducible (semilla 41027). Los registros con la misma URL se mantienen juntos para que ese anuncio no aparezca a la vez en entrenamiento y evaluación. Si no tienen URL se usa su clave de fila. Cada modelo se ajusta con cuatro grupos y predice el restante. Se compara el EMC agrupado con estimar el promedio de Y del entrenamiento de cada grupo. Esta revisión usa el ajuste automático y no cambia al mover θ. Requiere al menos 10 filas y 5 grupos de anuncios. La validación interna no garantiza resultados en otros sectores o fechas.</p></details>
         <label class="prediction-control">Prueba un valor de X<input id="predict-x" type="number" step="any" placeholder="Ej. 300"></label><p id="prediction-reading" class="chart-reading" aria-live="polite"></p>
       </section>
@@ -601,7 +666,7 @@ footer { padding-bottom: 90px; }
   <button id="help-toggle" class="help-toggle" aria-controls="help-panel" aria-expanded="false"><span aria-hidden="true">?</span> Pregúntame</button>
   <aside id="help-panel" class="help-panel" aria-labelledby="help-title" hidden>
     <div class="help-heading"><div><h2 id="help-title">Asistente Azuay</h2><p>Te ayudo a entender la página y sus resultados</p></div><button id="help-close" class="help-close" aria-label="Cerrar asistente">×</button></div>
-    <p class="help-scope">Ayuda guiada con los datos actuales. Respuestas por reglas locales, sin IA externa.</p>
+    <p class="help-scope">Ayuda guiada con los datos actuales.</p>
     <div id="help-messages" class="help-messages" role="log" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
     <div class="help-suggestions" aria-label="Preguntas sugeridas"><button data-help-question="¿Qué significa R²?">¿Qué es R²?</button><button data-help-question="¿Por qué se usan pocas filas?">Filas usadas</button><button data-help-question="¿Cuál terreno me conviene?">¿Cuál elijo?</button><button data-help-question="No entiendo esta sección">Explícame esta sección</button></div>
     <form id="help-form"><label class="sr-only" for="help-input">Escribe tu pregunta</label><input id="help-input" type="text" maxlength="800" autocomplete="off" placeholder="Ej. ¿Por qué mi R² es negativo?"><button class="button primary" type="submit">Enviar</button></form>
@@ -911,6 +976,48 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       cv: sd !== null && mean > 0 ? 100 * sd / mean : null };
   }
 
+
+  function percentile(sorted, fraction) {
+    const index = (sorted.length - 1) * fraction;
+    const low = Math.floor(index);
+    return sorted[low] + (sorted[Math.ceil(index)] - sorted[low]) * (index - low);
+  }
+
+  function describeShape(values) {
+    const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+    const stats = describe(sorted);
+    if (!stats) return null;
+    const { n, mean, sd } = stats;
+    const q1 = percentile(sorted, .25);
+    const median = percentile(sorted, .5);
+    const q3 = percentile(sorted, .75);
+    const iqr = q3 - q1;
+    const lower = q1 - 1.5 * iqr;
+    const upper = q3 + 1.5 * iqr;
+    const low = sorted.filter(value => value < lower);
+    const high = sorted.filter(value => value > upper);
+    const populationSd = sd * Math.sqrt((n - 1) / n);
+    return { ...stats, sorted, q1, median, q3, iqr, low, high,
+      lowerWhisker: sorted[low.length], upperWhisker: sorted[n - high.length - 1],
+      pearsonSkew: sd > 0 ? 3 * (mean - median) / sd : null,
+      excessKurtosis: n >= 4 && populationSd > 0
+        ? sorted.reduce((sum, value) => sum + ((value - mean) / populationSd) ** 4 / n, 0) - 3 : null };
+  }
+
+  function histogramBins(summary, central) {
+    const { sorted } = summary;
+    const minimum = central ? percentile(sorted, .05) : summary.minimum;
+    const maximum = central ? percentile(sorted, .95) : summary.maximum;
+    const visible = sorted.filter(value => value >= minimum && value <= maximum);
+    const count = maximum === minimum ? 1 : Math.min(16, Math.max(5, Math.ceil(Math.sqrt(visible.length))));
+    const step = (maximum - minimum) / count;
+    const bins = Array.from({ length: count }, (_, index) => ({
+      from: minimum + step * index, to: index === count - 1 ? maximum : minimum + step * (index + 1), count: 0
+    }));
+    for (const value of visible) bins[step > 0 ? Math.min(count - 1, Math.floor((value - minimum) / step)) : 0].count++;
+    return { bins, visible: visible.length, minimum, maximum, step };
+  }
+
   function study(points, a, b, model = summarize(points)) {
     if (!model) return null;
     const x = describe(points.map(point => point.x));
@@ -971,7 +1078,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   }
 
   const api = { normalize, parishKey, number, safeUrl, yesNo, availability, ingest, compareOptions, describe, study, crossValidate,
-    filterRecords, median, summarize, evaluate, sequence, interpretations, displayParish };
+    filterRecords, median, summarize, evaluate, sequence, interpretations, displayParish, describeShape, histogramBins, percentile };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TerrenosCore = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -1143,7 +1250,6 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   let geometryNames = new Map();
   let statisticsDrawing = false;
   let statisticsPending = false;
-  let descriptivePlotRows = null;
   let helpTopic = '';
   const plotConfig = {
     responsive: true, displaylogo: false, scrollZoom: false,
@@ -1759,8 +1865,233 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     });
   }
 
+
+  const locationColors = ['#641a36', '#ae4966', '#307369', '#57559a', '#a45732', '#365878', '#865875'];
+  const shapeVariables = {
+    price: { label: 'Precio total', unit: 'USD', value: money },
+    area: { label: 'Superficie', unit: 'm²', value: value => decimal(value) + ' m²' },
+    unit: { label: 'Precio por m²', unit: 'USD/m²', value: value => decimal(value) + ' USD/m²' }
+  };
+  let analysisSelection = new Set();
+  let distributionRevision = 0;
+  let distributionKey = '';
+  let currentDistribution = null;
+
+  function locationsOf(rows) {
+    return [...new Map(rows.map(row => [row.parishKey, row.parish])).entries()]
+      .sort((a, b) => a[1].localeCompare(b[1], 'es'));
+  }
+
+  function loadAnalysisLocations() {
+    analysisSelection = new Set();
+    $('analysis-locations').replaceChildren(...locationsOf(state.data.records).map(([key, name]) => {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = key;
+      label.className = 'check-label';
+      label.append(input, document.createTextNode(name));
+      return label;
+    }));
+  }
+
+  function analysisRows() {
+    const filtersOn = $('analysis-filtered').checked;
+    // Una selección de ubicaciones aquí reemplaza el sector individual de Explorar.
+    const candidates = !filtersOn ? state.data.records : !analysisSelection.size ? state.filtered
+      : C.filterRecords(state.data.records, { ...selectedFilters(), parish: '' }, state.favorites);
+    return analysisSelection.size ? candidates.filter(row => analysisSelection.has(row.parishKey)) : candidates;
+  }
+
+  function refreshAnalysisScope(rows) {
+    const names = locationsOf(state.data.records).filter(([key]) => analysisSelection.has(key)).map(([, name]) => name);
+    $('analysis-location-label').textContent = names.length ? 'Ubicaciones · ' + names.length + ' seleccionadas' : 'Ubicaciones · Todas';
+    const inherited = $('analysis-filtered').checked && !names.length ? $('filter-parish').selectedOptions[0]?.textContent : '';
+    $('analysis-scope-status').textContent = (names.join(', ') || inherited || 'Todas las ubicaciones') + ' · '
+      + rows.length + (rows.length === 1 ? ' anuncio' : ' anuncios');
+    const note = $('analysis-filter-note');
+    note.hidden = !$('analysis-filtered').checked;
+    const filters = selectedFilters();
+    const active = [
+      !analysisSelection.size && filters.parish ? $('filter-parish').selectedOptions[0]?.textContent : '',
+      filters.price === null ? '' : 'hasta ' + money(filters.price),
+      filters.area === null ? '' : 'desde ' + decimal(filters.area) + ' m²',
+      filters.zone,
+      filters.services ? 'servicios: ' + filters.services : '',
+      filters.sewer ? 'alcantarillado: ' + filters.sewer : '',
+      filters.shape,
+      filters.search ? 'búsqueda: ' + filters.search : '',
+      filters.favorites ? 'favoritos' : '',
+      filters.status === 'all' ? '' : filters.status === 'inventory' ? 'oferta activa o sin confirmar' : 'solo disponibles'
+    ].filter(Boolean);
+    note.textContent = (active.length ? 'Filtros aplicados: ' + active.join(' · ') + '. ' : 'Sin filtros adicionales. ')
+      + (analysisSelection.size && filters.parish ? 'Se usan las ubicaciones elegidas en Análisis.' : '');
+  }
+
+  function colorForLocation(key) {
+    const index = locationsOf(state.data.records).findIndex(([id]) => id === key);
+    return locationColors[Math.max(0, index) % locationColors.length];
+  }
+
+  function buildDistribution(rows, key) {
+    const data = rows.filter(row => Number.isFinite(row[key]));
+    const byLocation = new Map();
+    for (const row of data) {
+      if (!byLocation.has(row.parishKey)) byLocation.set(row.parishKey, []);
+      byLocation.get(row.parishKey).push(row[key]);
+    }
+    return { key, count: rows.length, all: C.describeShape(data.map(row => row[key])),
+      groups: locationsOf(rows).map(([id, name]) => ({
+        id, name, stats: C.describeShape(byLocation.get(id) || [])
+      })) };
+  }
+
+  function shapeReading(stats, variable) {
+    const mean = variable.value(stats.mean);
+    const median = variable.value(stats.median);
+    const skew = stats.pearsonSkew;
+    let text = 'La mediana es ' + median + ' y la media es ' + mean + '. ';
+    if (skew === null) text += 'La asimetría queda sin definir porque faltan datos distintos. ';
+    else if (Math.abs(skew) < .05) text += 'La media y la mediana están cerca en relación con la dispersión (Pearson ' + decimal(skew) + '). ';
+    else text += 'La asimetría de Pearson es ' + decimal(skew) + '. La media se desplaza hacia valores '
+      + (skew > 0 ? 'altos; la mediana resume el valor típico sin el arrastre de esos precios o tamaños. ' : 'bajos respecto de la mediana. ');
+    const excess = stats.excessKurtosis;
+    if (excess === null) text += 'El exceso de curtosis requiere al menos 4 datos con variación.';
+    else text += 'El exceso de curtosis es ' + decimal(excess) + (Math.abs(excess) < .1 ? ', cercano a la referencia normal de 0.'
+      : excess > 0 ? ', compatible con mayor peso de valores extremos respecto de una normal.' : ', compatible con colas más ligeras que una normal.');
+    if (stats.n < 10) text += ' Interpreta estas medidas con cautela: se basan en ' + stats.n + ' observaciones.';
+    return text;
+  }
+
+  function boxReading(groups, summary, variable, grouped) {
+    const low = summary.low.length;
+    const high = summary.high.length;
+    const range = 'El 50 % central va de ' + variable.value(summary.q1) + ' a ' + variable.value(summary.q3)
+      + ' (RIC ' + variable.value(summary.iqr) + '). ';
+    const counts = (low + high === 0 ? 'No se detectaron posibles atípicos con la regla de 1,5 × RIC.'
+      : 'La regla de 1,5 × RIC detecta ' + low + ' por debajo y ' + high + ' por encima de los límites.');
+    if (!grouped || !groups.length) return range + counts;
+    if (groups.length === 1) return groups[0].name + ' es la única ubicación con datos válidos. ' + range + counts;
+    const lowest = Math.min(...groups.map(group => group.stats.median));
+    const widest = Math.max(...groups.map(group => group.stats.iqr));
+    const ties = (field, value) => groups.filter(group => Math.abs(group.stats[field] - value) <= 1e-10 * Math.max(1, Math.abs(value)))
+      .map(group => group.name).join(', ');
+    return 'Menor mediana: ' + ties('median', lowest) + ' (' + variable.value(lowest)
+      + '). Mayor dispersión del 50 % central: ' + ties('iqr', widest) + ' (RIC ' + variable.value(widest) + '). '
+      + 'Posibles atípicos abajo/arriba, según los límites de cada caja: ' + groups.map(({ name, stats }) =>
+        name + ' ' + stats.low.length + '/' + stats.high.length).join(' · ') + '.'
+      + (groups.some(group => group.stats.n < 5) ? ' Hay ubicaciones con menos de 5 datos; compara con cautela.' : '');
+  }
+
+  function renderShapeTable(groups, variable) {
+    const names = ['Ubicación', 'n', 'Media', 'Mediana', 'Q1', 'Q3', 'RIC', 'Pearson', 'Exceso de curtosis', 'Atípicos abajo', 'Atípicos arriba'];
+    const cells = groups.map(({ name, stats }) => {
+      const values = stats ? [stats.n, ...['mean', 'median', 'q1', 'q3', 'iqr'].map(key => variable.value(stats[key])),
+        format(stats.pearsonSkew), format(stats.excessKurtosis), stats.low.length, stats.high.length]
+        : [0, ...Array(9).fill('—')];
+      return '<tr><th scope="row">' + escape(name) + '</th>' + values.map(value => '<td>' + escape(String(value)) + '</td>').join('') + '</tr>';
+    });
+    $('shape-table').innerHTML = '<table class="dispersion-table"><caption>' + variable.label + ' · medidas de la distribución</caption><thead><tr>'
+      + names.map(name => '<th scope="col">' + name + '</th>').join('') + '</tr></thead><tbody>' + cells.join('') + '</tbody></table>';
+  }
+
+  function distributionChart(id, data, layout) {
+    void drawPlot(id, data, layout).catch(error => {
+      console.error(error);
+      $(id).setAttribute('aria-label', 'Gráfico no disponible. Consulta la conclusión debajo.');
+    });
+  }
+
+  function drawHistogram(summary, variable, central) {
+    const view = C.histogramBins(summary, central);
+    const largest = Math.max(...view.bins.map(bin => bin.count));
+    const labels = view.bins.map((bin, i) => bin.from === bin.to ? variable.value(bin.from)
+      : variable.value(bin.from) + ' a ' + variable.value(bin.to) + (i < view.bins.length - 1 ? ' (límite superior excluido)' : ''));
+    const lines = [
+      { label: 'Mediana', value: summary.median, color: colors.wine, dash: 'solid' },
+      { label: 'Media', value: summary.mean, color: colors.coral, dash: 'dot' }
+    ].filter(line => line.value >= view.minimum && line.value <= view.maximum);
+    distributionChart('shape-histogram', [{
+      type: 'bar', x: view.bins.map(bin => bin.from + (bin.to - bin.from) / 2),
+      y: view.bins.map(bin => bin.count), ...(view.step > 0 ? { width: view.step * .94 } : {}),
+      customdata: labels, marker: { color: '#cb829b' }, hovertemplate: '%{customdata}<br>%{y} terrenos<extra></extra>'
+    }, ...lines.map(line => ({
+      type: 'scatter', mode: 'lines', name: line.label, x: [line.value, line.value], y: [0, Math.max(1, largest * 1.05)],
+      line: { width: 3, dash: line.dash, color: line.color }, text: variable.value(line.value),
+      hovertemplate: '%{text}<extra>' + line.label + '</extra>'
+    }))], {
+      uirevision: distributionRevision, showlegend: lines.length > 0,
+      margin: { ...plotLayout.margin, t: 32 },
+      xaxis: { ...plotLayout.xaxis, ...axisLabels([view.minimum, view.maximum], 4), title: { text: variable.unit } },
+      yaxis: { ...plotLayout.yaxis, rangemode: 'tozero', title: { text: 'Anuncios' }, tickformat: 'd' }
+    });
+    const bestBins = view.bins.filter(bin => bin.count === largest);
+    const focusNote = central ? ' Vista entre P5 y P95: ' + view.visible + ' visibles y '
+      + (summary.n - view.visible) + ' fuera del gráfico. Las medidas usan todos los valores válidos.' : '';
+    return (largest && bestBins.length === 1 && view.bins.length > 1 ? 'El intervalo con más anuncios va de '
+      + variable.value(bestBins[0].from) + ' a ' + variable.value(bestBins[0].to) + ' (' + largest + '). ' : '')
+      + shapeReading(summary, variable) + focusNote;
+  }
+
+  function drawShapeBoxes(groups, variable) {
+    const names = groups.map(group => group.name);
+    const traces = groups.flatMap(({ id, name, stats }) => {
+      const color = colorForLocation(id);
+      const lowHigh = [...stats.low, ...stats.high];
+      return [{
+        type: 'box', orientation: 'h', name: escape(name), y: [name], q1: [stats.q1], median: [stats.median],
+        q3: [stats.q3], lowerfence: [stats.lowerWhisker], upperfence: [stats.upperWhisker],
+        boxpoints: false, marker: { color }, line: { color }, showlegend: false
+      }, {
+        type: 'scatter', mode: 'markers', x: lowHigh, y: lowHigh.map(() => name), text: lowHigh.map(variable.value),
+        marker: { color, symbol: 'circle-open', size: 9 }, showlegend: false,
+        hovertemplate: '%{y}<br>Posible atípico: %{text}<extra></extra>'
+      }];
+    });
+    distributionChart('shape-box', traces, {
+      uirevision: distributionRevision,
+      xaxis: { ...plotLayout.xaxis, title: { text: variable.unit }, exponentformat: 'none' },
+      yaxis: { ...plotLayout.yaxis, type: 'category', categoryorder: 'array', categoryarray: names, autorange: 'reversed' }
+    });
+  }
+
+  function updateDistribution(rows) {
+    if (state.view !== 'analisis') return;
+    const key = $('shape-variable').value;
+    const central = $('shape-central').getAttribute('aria-pressed') === 'true';
+    const grouped = $('shape-grouped').getAttribute('aria-pressed') === 'true';
+    const settings = [key, central, grouped].join('|');
+    if (settings === distributionKey && currentDistribution?.data === state.data
+      && currentDistribution?.rows?.length === rows.length
+      && rows.every((row, index) => currentDistribution.rows[index] === row)) return;
+    distributionKey = settings;
+    distributionRevision++;
+    const { all, groups } = buildDistribution(rows, key);
+    currentDistribution = { key, all, groups, rows, data: state.data };
+    const variable = shapeVariables[key];
+    const total = { id: '', name: 'Selección completa', stats: all };
+    const validGroups = groups.filter(group => group.stats);
+    renderShapeTable(grouped ? [total, ...groups] : [total], variable);
+    $('shape-central').disabled = !all || all.n < 2 || all.minimum === all.maximum;
+    $('shape-box-title').textContent = grouped ? 'Dispersión y posibles atípicos por ubicación' : 'Dispersión y posibles atípicos';
+    if (!all) {
+      const message = rows.length ? 'La variable seleccionada no tiene datos válidos en estos anuncios.' : 'No hay anuncios que coincidan con estos filtros.';
+      for (const id of ['shape-histogram', 'shape-box']) {
+        distributionChart(id, [], { annotations: [{ text: 'Sin datos para graficar', xref: 'paper', yref: 'paper', x: .5, y: .5, showarrow: false }] });
+        $(id + '-reading').textContent = message;
+      }
+      return;
+    }
+    $('shape-histogram-reading').textContent = drawHistogram(all, variable, central && !$('shape-central').disabled)
+      + (rows.length > all.n ? ' Se omitieron ' + (rows.length - all.n) + ' anuncios sin dato válido para esta variable.' : '');
+    drawShapeBoxes(grouped ? validGroups : [total], variable);
+    $('shape-box-reading').textContent = boxReading(validGroups, all, variable, grouped);
+  }
+
   function prepareAnalysis() {
-    const rows = $('analysis-filtered').checked ? state.filtered : state.data.records;
+    const rows = analysisRows();
+    refreshAnalysisScope(rows);
+    updateDistribution(rows);
     const x = $('analysis-x').value;
     const y = $('analysis-y').value;
     const previous = state.lastAnalysisRows;
@@ -1787,12 +2118,12 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       setParameterRanges();
     }
     $('analysis-note').textContent = !state.fit
-      ? 'Elige dos columnas con datos numéricos o amplía los filtros para encontrar observaciones.'
+      ? (rows.length ? 'No hay pares numéricos válidos para la regresión con estas variables.' : 'No hay anuncios con esta selección.')
       : state.fit.n < 2 ? 'Con una sola fila se puede calcular J. R² requiere al menos dos.'
       : state.fit.yy === 0 ? 'Y tiene un único valor. Puedes explorar el error J y R² queda sin definir.'
       : state.fit.xx === 0 ? 'X tiene un único valor. Varios pares de parámetros alcanzan el mismo mínimo.'
-      : state.fit.n + ' pares válidos · ' + ($('analysis-filtered').checked ? 'Se aplican los filtros de Explorar.' : 'Se analiza toda la base.')
-        + ' Al cambiar las variables se vuelve a calcular el mejor ajuste.';
+      : state.fit.n + ' pares válidos para la regresión.'
+        + (rows.length > state.fit.n ? ' Quedaron fuera ' + (rows.length - state.fit.n) + ' anuncios sin el par completo.' : '');
     updateAnalysisValues();
   }
 
@@ -1851,6 +2182,11 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     if (best.r2 !== null) reading += ' La recta ajustada explica aproximadamente el '
       + decimal(Math.max(0, best.r2) * 100) + '% de la variación observada en ' + names.y
       + '. Esta relación estadística requiere contexto para interpretarse.';
+    reading += state.fit.n < 10 ? ' Se usaron ' + state.fit.n + ' pares. Interpreta el ajuste solo como descripción de este grupo.' : ' Se usaron ' + state.fit.n + ' pares.';
+    if ($('relation-central').getAttribute('aria-pressed') === 'true') {
+      const focus = regressionFocus(state.points);
+      reading += ' En el acercamiento se ven ' + focus.visible + ' pares. El ajuste y el error se calculan con todos los pares válidos.';
+    }
     $('relation-reading').textContent = reading;
     requestStatistics();
   }
@@ -1888,24 +2224,28 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     const units = analysisUnits();
     $('variable-identification').textContent = 'Variable explicativa X: ' + names.x + '. Variable respuesta Y: ' + names.y
       + '. El objetivo es estudiar la asociación y estimar Y a partir de X.';
-    $('dispersion-x-title').textContent = names.x + ' · X explicativa';
-    $('dispersion-y-title').textContent = names.y + ' · Y respuesta';
     const result = C.study(state.points, state.theta0, state.theta1, state.fit);
     if (!result) {
       ['covariance-value', 'pearson-value', 'optimal-intercept', 'optimal-slope', 'mse-value', 'best-mse-value', 'rmse-value', 'mae-value'].forEach(id => { $(id).textContent = '—'; });
       ['dispersion-table', 'statistical-conclusions'].forEach(id => { $(id).textContent = 'No hay pares numéricos válidos con esta selección.'; });
-      ['dispersion-reading', 'association-reading', 'mse-reading', 'residual-reading', 'validation-reading'].forEach(id => { $(id).textContent = 'Amplía los filtros o selecciona otras variables para calcular este resultado.'; });
+      ['dispersion-reading', 'association-reading', 'mse-reading', 'residual-reading', 'residual-histogram-reading', 'validation-reading'].forEach(id => { $(id).textContent = 'Amplía los filtros o selecciona otras variables para calcular este resultado.'; });
       ['covariance-unit', 'mse-unit', 'rmse-unit'].forEach(id => { $(id).textContent = ''; });
       renderPrediction();
       return;
     }
     const fit = result.fit;
     const best = C.evaluate(fit, fit.a, fit.b);
+    const descriptions = {
+      x: C.describeShape(state.points.map(point => point.x)),
+      y: C.describeShape(state.points.map(point => point.y))
+    };
     const rows = [
-      ['Observaciones', 'n', ''], ['Media', 'mean', 'base'], ['Mínimo', 'minimum', 'base'], ['Máximo', 'maximum', 'base'],
-      ['Rango', 'range', 'base'], ['Varianza muestral', 'variance', 'squared'], ['Desviación estándar muestral', 'sd', 'base'], ['Coeficiente de variación', 'cv', '%']
+      ['Observaciones', 'n', ''], ['Media', 'mean', 'base'], ['Mediana', 'median', 'base'],
+      ['Q1', 'q1', 'base'], ['Q3', 'q3', 'base'], ['Rango intercuartílico', 'iqr', 'base'], ['Mínimo', 'minimum', 'base'], ['Máximo', 'maximum', 'base'],
+      ['Rango', 'range', 'base'], ['Varianza muestral', 'variance', 'squared'], ['Desviación estándar muestral', 'sd', 'base'], ['Coeficiente de variación', 'cv', '%'],
+      ['Asimetría de Pearson', 'pearsonSkew', ''], ['Exceso de curtosis', 'excessKurtosis', '']
     ];
-    const cell = (key, field, unit) => format(result[key][field]) + (result[key][field] === null ? '' : unit === '%' ? '%' : unit ? ' ' + units[key][unit] : '');
+    const cell = (key, field, unit) => format(descriptions[key][field]) + (descriptions[key][field] === null ? '' : unit === '%' ? '%' : unit ? ' ' + units[key][unit] : '');
     $('dispersion-table').innerHTML = '<table class="dispersion-table"><caption>Dispersión de los pares usados en el estudio</caption><thead><tr><th>Medida</th><th>'
       + escape(names.x) + ' · X</th><th>' + escape(names.y) + ' · Y</th></tr></thead><tbody>'
       + rows.map(([label, field, unit]) => '<tr><th scope="row">' + label + '</th><td>' + escape(cell('x', field, unit)) + '</td><td>' + escape(cell('y', field, unit)) + '</td></tr>').join('') + '</tbody></table>';
@@ -1940,10 +2280,14 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       + format(result.metrics.rmse) + ' ' + units.y.base + ' y permite leer la magnitud del error en las unidades originales. El ajuste automático alcanza EMC = '
       + format(2 * best.cost) + ' con estas filas. Compara errores usando las mismas unidades y observaciones.';
     const residualMean = Math.abs(result.meanResidual) < 1e-9 * Math.max(1, Math.abs(result.y.mean)) ? 0 : result.meanResidual;
-    $('residual-reading').textContent = 'Residuo = observado − estimado. Hay ' + result.positive + ' residuos positivos (la recta subestima) y '
-      + result.negative + ' negativos (sobreestima), sin contar diferencias numéricamente cercanas a cero. La media residual es ' + format(residualMean)
-      + ' y el mayor error absoluto es ' + format(result.maxAbs) + ' ' + units.y.base
-      + '. Un promedio cercano a cero no implica errores pequeños. Revisa si aparecen curvas, abanicos o puntos alejados; los gráficos no prueban normalidad ni independencia.';
+    $('residual-reading').textContent = result.positive + ' anuncios quedaron por encima de su estimación y '
+      + result.negative + ' por debajo. El mayor error absoluto fue de ' + format(result.maxAbs) + ' ' + units.y.base
+      + '. Observa si los puntos forman una curva o si se abren en abanico a medida que aumenta el valor estimado.';
+    const absoluteErrors = result.residuals.map(item => Math.abs(item.error));
+    const medianError = C.median(absoluteErrors);
+    $('residual-histogram-reading').textContent = 'La mitad de los errores absolutos fue de ' + format(medianError) + ' ' + units.y.base
+      + ' o menos. La media de los residuos fue ' + format(residualMean) + ' ' + units.y.base + '.'
+      + (result.positive + result.negative ? ' Las barras a la izquierda del cero muestran sobreestimaciones y las de la derecha, subestimaciones.' : ' Los residuos son prácticamente cero en estas filas.');
     const validation = state.validation;
     const validationText = validation ? 'En validación de 5 grupos, con ' + validation.n + ' filas y ' + validation.groups
       + ' grupos de anuncios, el ajuste automático obtiene EMC = ' + format(validation.mse) + ' y RMSE = ' + format(validation.rmse) + ' ' + units.y.base
@@ -1953,49 +2297,24 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
         : 'La recta tiene un ' + decimal(-validation.improvement * 100) + '% más error que esa referencia: no aporta una mejora predictiva en esta validación.')
       : 'No se ejecuta validación: se requieren al menos 10 pares y 5 grupos de anuncios, con suficiente entrenamiento en cada partición. El error de ajuste por sí solo no establece capacidad predictiva.';
     $('validation-reading').textContent = validationText;
+    const distribution = currentDistribution;
     const conclusions = [
-      'Se analizaron ' + fit.n + ' pares de ' + names.x + ' (explicativa) y ' + names.y + ' (respuesta), '
-        + ($('analysis-filtered').checked ? 'aplicando los filtros de Explorar' : 'usando toda la base con pares numéricos válidos')
-        + '. ' + dispersion,
-      association,
-      fit.xx > 0 ? 'El ajuste óptimo es ' + names.y + ' estimado = ' + format(fit.a) + (fit.b < 0 ? ' − ' : ' + ') + format(Math.abs(fit.b)) + ' × ' + names.x
-        + '. Por cada unidad adicional de X, la estimación cambia ' + format(fit.b) + ' unidades de Y. '
-        + (best.r2 === null ? 'R² no está definido con esta selección.' : 'R² = ' + format(best.r2) + ': explica aproximadamente el ' + decimal(Math.max(0, best.r2) * 100)
-          + '% de la variación observada de Y; queda aproximadamente el ' + decimal(Math.max(0, 1 - best.r2) * 100) + '% sin explicar por esta recta.')
-        : 'X es constante: la pendiente no se puede identificar de forma única. No hay evidencia de cambio de Y a lo largo de distintos valores de X.',
-      'El modelo de las barras tiene EMC = ' + format(result.metrics.mse) + ' y RMSE = ' + format(result.metrics.rmse)
-        + ' ' + units.y.base + '. El EMC mínimo sobre estas filas es ' + format(2 * best.cost)
-        + '. Los residuos y la validación deben acompañar a R² para valorar el uso de la recta.',
-      validationText,
-      'Estos resultados corresponden a los anuncios del archivo y a las variables elegidas. Cada fila se mantiene como observación; puede haber anuncios repetidos. La validación agrupa URL idénticas, pero no elimina todos los posibles sesgos de la base. Antes de usar una estimación para elegir un terreno, contrasta ubicación, servicios y condiciones del anuncio, y comprueba el comportamiento con datos nuevos. No se ha demostrado causalidad.'
+      'Se utilizaron ' + fit.n + ' pares de ' + names.x + ' y ' + names.y + ' para ajustar la recta. '
+        + $('analysis-scope-status').textContent + '.',
+      ...(distribution?.all ? [shapeVariables[distribution.key].label + '. ' + shapeReading(distribution.all, shapeVariables[distribution.key])] : []),
+      best.r2 === null ? 'R² queda sin definir porque se necesita variación en Y y al menos dos pares.'
+        : 'La recta ajustada explica el ' + decimal(Math.max(0, best.r2) * 100) + '% de la variación observada de ' + names.y
+          + '. El RMSE del ajuste automático es ' + format(Math.sqrt(2 * best.cost)) + ' ' + units.y.base + '.'
+          + (fit.n < 10 ? ' El grupo es pequeño: interpreta el resultado como descriptivo.' : ''),
+      validationText
     ];
     $('statistical-conclusions').innerHTML = conclusions.map((text, index) => '<p><strong>' + (index + 1) + '.</strong> ' + escape(text) + '</p>').join('');
     renderPrediction();
   }
 
-  async function drawStudyCharts(result, points, validation) {
-    const names = analysisNames();
+  async function drawStudyCharts(result, validation) {
     const units = analysisUnits();
     const jobs = [];
-    if (descriptivePlotRows !== points) {
-      descriptivePlotRows = points;
-      for (const key of ['x', 'y']) {
-        const description = result[key];
-        const definitions = [['Rango', 'range', units[key].base], ['Varianza', 'variance', units[key].squared], ['Desviación', 'sd', units[key].base], ['CV', 'cv', '%']];
-        const layout = { showlegend: false, margin: { l: 105, r: 20, t: 15, b: 30 }, grid: { rows: 4, columns: 1, pattern: 'independent', roworder: 'top to bottom' } };
-        const traces = definitions.map(([label, field, unit], index) => {
-          const suffix = index ? String(index + 1) : '';
-          const value = description[field];
-          layout['xaxis' + suffix] = { rangemode: 'tozero', showgrid: false, showticklabels: false, zeroline: false, title: { text: unit, font: { size: 10 } } };
-          layout['yaxis' + suffix] = { showgrid: false, automargin: true };
-          return { type: 'bar', orientation: 'h', x: [value], y: [label], xaxis: 'x' + suffix, yaxis: 'y' + suffix,
-            marker: { color: [colors.wine, colors.red, colors.coral, colors.pink][index] },
-            text: [format(value) + (value === null ? '' : ' ' + unit)], textposition: 'auto', customdata: [format(value) + ' ' + unit],
-            hovertemplate: '%{y}: %{customdata}<extra>' + escape(names[key]) + '</extra>' };
-        });
-        jobs.push(drawPlot('dispersion-' + key + '-chart', traces, layout));
-      }
-    }
     jobs.push(drawPlot('residual-chart', [{ type: 'scatter', mode: 'markers', x: result.residuals.map(item => item.predicted), y: result.residuals.map(item => item.error),
       marker: { color: colors.red, size: 8, opacity: .7 }, customdata: result.residuals.map(item => ['ID ' + item.point.record.id, format(item.predicted), format(item.error)]),
       hovertemplate: '%{customdata[0]}<br>Estimado %{customdata[1]}<br>Residuo %{customdata[2]}<extra></extra>' }], {
@@ -2019,6 +2338,38 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     await Promise.all(jobs);
   }
 
+
+  function regressionFocus(points) {
+    const range = field => {
+      const values = points.map(point => point[field]).sort((a, b) => a - b);
+      const min = C.percentile(values, .05);
+      const max = C.percentile(values, .95);
+      if (min !== max) return [min, max];
+      const margin = Math.max(Math.abs(min) * .05, 1);
+      return [min - margin, max + margin];
+    };
+    const x = range('x');
+    const y = range('y');
+    const visible = points.filter(point => point.x >= x[0] && point.x <= x[1] && point.y >= y[0] && point.y <= y[1]).length;
+    return { x, y, visible };
+  }
+
+  function regressionMarkers(points) {
+    const groups = new Map();
+    for (const point of points) {
+      const key = point.record.parishKey;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(point);
+    }
+    return [...groups.entries()].map(([key, items]) => ({
+      type: 'scatter', mode: 'markers', name: escape(items[0].record.parish),
+      x: items.map(point => point.x), y: items.map(point => point.y),
+      marker: { color: colorForLocation(key), opacity: .7, size: 8, line: { color: '#fff', width: .8 } },
+      customdata: items.map(point => [escape(point.record.id), escape(point.record.parish), format(point.x), format(point.y)]),
+      hovertemplate: 'ID %{customdata[0]} · %{customdata[1]}<br>X %{customdata[2]}<br>Y %{customdata[3]}<extra></extra>'
+    }));
+  }
+
   async function drawStatistics() {
     if (!window.Plotly || state.view !== 'analisis') return;
     statisticsDrawing = true;
@@ -2027,8 +2378,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
         statisticsPending = false;
         const model = state.fit;
         if (!model) {
-          descriptivePlotRows = null;
-          await Promise.all(['relation-chart', 'theta0-chart', 'theta1-chart', 'surface-chart', 'dispersion-x-chart', 'dispersion-y-chart', 'residual-chart', 'residual-histogram', 'validation-chart'].map(id =>
+          await Promise.all(['relation-chart', 'theta0-chart', 'theta1-chart', 'surface-chart', 'residual-chart', 'residual-histogram', 'validation-chart'].map(id =>
             drawPlot(id, [], { annotations: [{ text: 'Sin pares numéricos para graficar',
               xref: 'paper', yref: 'paper', x: .5, y: .5, showarrow: false }] })));
           continue;
@@ -2042,7 +2392,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
         const axis1 = state.axis1;
         const surface = state.surface;
         const points = state.points;
-        await drawStudyCharts(C.study(points, a, b, model), points, state.validation);
+        await drawStudyCharts(C.study(points, a, b, model), state.validation);
         const xValues = points.map(point => point.x);
         const yValues = points.map(point => point.y);
         const minimumX = xValues.reduce((minimum, value) => Math.min(minimum, value), Infinity);
@@ -2064,22 +2414,25 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
           xaxis: { ...plotLayout.xaxis, ...axisLabels(axis), title: { text: name } },
           yaxis: { ...plotLayout.yaxis, ...axisLabels([...costs, current.cost]), title: { text: 'Error J' } }
         });
+        const focus = $('relation-central').getAttribute('aria-pressed') === 'true' ? regressionFocus(points) : null;
+        const costOpen = $('cost-section').open;
+        const showManual = costOpen && (a !== model.a || b !== model.b);
         await Promise.all([
           drawPlot('relation-chart', [
-            { type: 'scatter', mode: 'markers', name: 'Datos observados', x: xValues, y: yValues,
-              marker: { color: colors.red, opacity: .65, size: 7, line: { color: '#fff', width: .7 } },
-              customdata: points.map(point => [point.record.id, point.record.parish, format(point.x), format(point.y)]),
-              hovertemplate: 'ID %{customdata[0]} · %{customdata[1]}<br>X %{customdata[2]}<br>Y %{customdata[3]}<extra></extra>' },
-            { type: 'scatter', mode: 'lines', name: 'Tu modelo', x: lineX, y: currentY,
-              line: { color: colors.coral, width: 3 },
-              hoverinfo: 'skip' },
-            { type: 'scatter', mode: 'lines', name: 'Mejor ajuste', x: lineX, y: bestY,
+            ...regressionMarkers(points),
+            ...(showManual ? [{ type: 'scatter', mode: 'lines', name: 'Tu recta', x: lineX, y: currentY,
+              line: { color: colors.coral, width: 3 }, hoverinfo: 'skip' }] : []),
+            { type: 'scatter', mode: 'lines', name: 'Ajuste conjunto', x: lineX, y: bestY,
               line: { color: colors.wine, width: 2, dash: 'dot' }, hoverinfo: 'skip' }
           ], {
-            uirevision: state.revision,
-            xaxis: { ...plotLayout.xaxis, ...axisLabels(xValues), title: { text: names.x } },
-            yaxis: { ...plotLayout.yaxis, ...axisLabels([...yValues, ...currentY]), title: { text: names.y } }
+            uirevision: state.revision + ':' + Boolean(focus),
+            margin: { ...plotLayout.margin, t: 60 },
+            xaxis: { ...plotLayout.xaxis, ...axisLabels(focus ? focus.x : xValues),
+              ...(focus ? { range: focus.x } : {}), title: { text: names.x } },
+            yaxis: { ...plotLayout.yaxis, ...axisLabels(focus ? focus.y : [...yValues, ...currentY, ...bestY]),
+              ...(focus ? { range: focus.y } : {}), title: { text: names.y } }
           }),
+          ...(costOpen ? [
           drawCut('theta0-chart', axis0, axis0.map(value => C.evaluate(model, value, b).cost), a, 'Valor base θ₀'),
           drawCut('theta1-chart', axis1, axis1.map(value => C.evaluate(model, a, value).cost), b, 'Cambio θ₁'),
           drawPlot('surface-chart', [
@@ -2104,10 +2457,11 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
               camera: { eye: { x: 1.5, y: 1.6, z: 1.2 } }, aspectmode: 'cube'
             }
           })
+          ] : [])
         ]);
       }
     } catch (error) {
-      $('analysis-note').textContent = 'No se pudieron dibujar todas las gráficas. Revisa tu conexión y la compatibilidad WebGL del navegador.';
+      $('analysis-note').textContent = 'No se pudieron dibujar todas las gráficas. Los resultados numéricos siguen disponibles debajo de los gráficos.';
       console.error(error);
     } finally { statisticsDrawing = false; }
   }
@@ -2128,6 +2482,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   function route() {
     const name = location.hash.slice(1);
     if (['explorar', 'comparar', 'analisis'].includes(name)) state.view = name;
+    else if (name && document.getElementById('view-analisis').contains(document.getElementById(name))) state.view = 'analisis';
     document.querySelectorAll('.view').forEach(view => { view.hidden = view.id !== 'view-' + state.view; });
     document.querySelectorAll('[data-view]').forEach(anchor => {
       if (anchor.dataset.view === state.view) anchor.setAttribute('aria-current', 'page');
@@ -2142,7 +2497,11 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
         }
         drawExploreCharts();
       } else if (state.view === 'comparar') renderComparison();
-      else { descriptivePlotRows = null; prepareAnalysis(); }
+      else {
+        distributionKey = '';
+        prepareAnalysis();
+        if (name && name !== 'analisis') document.getElementById(name)?.scrollIntoView({ block: 'start' });
+      }
     });
   }
 
@@ -2157,6 +2516,10 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
 
   function setHelpOpen(open) {
     $('help-panel').hidden = !open;
+    if (open && window.TerrenosAIEndpoint) {
+      $('help-panel').querySelector('.help-scope').textContent =
+        'Al enviar, la IA de Cloudflare recibe tu pregunta y un resumen de los anuncios públicos. Evita incluir datos personales.';
+    }
     $('help-toggle').setAttribute('aria-expanded', String(open));
     if (open) $('help-input').focus();
     else $('help-toggle').focus();
@@ -2177,7 +2540,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
         if (action.id === 'upload') $('data-dialog').showModal();
         else {
           const view = action.id === 'comparison' ? 'comparar' : action.id === 'explore' ? 'explorar' : 'analisis';
-          if (action.id === 'all-data') { $('analysis-filtered').checked = false; prepareAnalysis(); }
+          if (action.id === 'all-data') resetAnalysisSelection();
           if (location.hash === '#' + view) route();
           else location.hash = view;
         }
@@ -2190,9 +2553,50 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     $('help-messages').scrollTop = $('help-messages').scrollHeight;
   }
 
-  function askHelp(question) {
+  function aiHelpContext(names, study) {
+    // Los archivos importados se quedan en el navegador.
+    if (state.dataset !== original) return { page: state.view, dataset: 'Archivo importado. Datos omitidos.' };
+    const rows = state.view === 'analisis' ? analysisRows() : state.filtered;
+    const byLocation = new Map();
+    for (const record of rows) {
+      const name = record.parish.slice(0, 80);
+      byLocation.set(name, (byLocation.get(name) || 0) + 1);
+    }
+    const candidates = [...new Set([
+      ...rows.filter(record => Number.isFinite(record.price)).sort((a, b) => a.price - b.price).slice(0, 3),
+      ...rows.filter(record => Number.isFinite(record.unit)).sort((a, b) => a.unit - b.unit).slice(0, 3)
+    ])].map(record => ({
+      id: String(record.id).slice(0, 30), sector: record.parish.slice(0, 80),
+      precioUSD: record.price, superficieM2: record.area, precioUSDPorM2: record.unit
+    }));
+    return {
+      page: state.view,
+      explorer: { count: rows.length, locations: [...byLocation], candidates },
+      analysis: {
+        filtersApplied: $('analysis-filtered').checked,
+        locations: locationsOf(analysisRows()).map(([, name]) => name),
+        distribution: (() => {
+          const { key, all, groups } = buildDistribution(analysisRows(), $('shape-variable').value);
+          const compact = stats => stats && ({
+            count: stats.n, mean: stats.mean, median: stats.median, q1: stats.q1, q3: stats.q3,
+            iqr: stats.iqr, pearsonSkew: stats.pearsonSkew, excessKurtosis: stats.excessKurtosis,
+            lowOutliers: stats.low.length, highOutliers: stats.high.length
+          });
+          return { variable: shapeVariables[key].label, unit: shapeVariables[key].unit,
+            combined: compact(all), groups: groups.map(({ name, stats }) => ({ name, stats: compact(stats) })) };
+        })(),
+        count: state.points.length, x: names.x, y: names.y,
+        xSummary: study?.x, ySummary: study?.y,
+        pearsonR: study?.pearson, currentR2: study?.metrics.r2,
+        currentRMSE: study?.metrics.rmse
+      }
+    };
+  }
+
+  let aiHelpBusy = false;
+  async function askHelp(question) {
     const text = String(question || '').trim().slice(0, 800);
-    if (!text) return;
+    if (!text || aiHelpBusy) return;
     appendHelpMessage(text, true);
     prepareAnalysis();
     const names = analysisNames();
@@ -2201,6 +2605,35 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       useFilters: $('analysis-filtered').checked, records: state.data.records, xName: names.x, yName: names.y,
       study: C.study(state.points, state.theta0, state.theta1, state.fit), validation: state.validation,
       comparison: C.compareOptions(selected, comparisonPreferences()) };
+    if (window.TerrenosAIEndpoint) {
+      aiHelpBusy = true;
+      const send = $('help-form').querySelector('button');
+      send.disabled = true;
+      send.textContent = 'Consultando…';
+      try {
+        const result = await fetch(window.TerrenosAIEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: text, context: aiHelpContext(names, context.study) }),
+          signal: AbortSignal.timeout(15000)
+        });
+        if (!result.ok) throw new Error('IA no disponible');
+        const { answer } = await result.json();
+        if (typeof answer !== 'string' || !answer.trim()) throw new Error('Respuesta vacía');
+        appendHelpMessage(answer);
+        return;
+      } catch {
+        appendHelpMessage('La IA no está disponible por el momento. Puedes seguir usando la ayuda de la página.');
+      } finally {
+        aiHelpBusy = false;
+        send.disabled = false;
+        send.textContent = 'Enviar';
+      }
+    }
+    if (state.view === 'analisis' && /distribuci[oó]n|curtosis|asimetr[íi]a|at[íi]picos/i.test(text)) {
+      appendHelpMessage([$('shape-histogram-reading').textContent, $('shape-box-reading').textContent].join('\n\n'));
+      return;
+    }
     const response = window.TerrenosHelp?.answer(text, context, helpTopic);
     if (response) { helpTopic = response.topic; appendHelpMessage(response.text, false, response.actions); }
     else appendHelpMessage('No se cargó la ayuda. Vuelve a abrir la versión completa o conserva help.js junto a los demás archivos.');
@@ -2212,6 +2645,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     state.data = C.ingest(dataset, mode);
     state.comparison.clear();
     resetAnalysisControls();
+    loadAnalysisLocations();
     refreshParishOptions();
     $('dataset-label').textContent = dataset.filename + ' · ' + state.data.records.length + ' registros';
     clearFilters();
@@ -2295,12 +2729,47 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   $('fit-map').addEventListener('click', () => fitMap());
   window.addEventListener('hashchange', route);
   ['analysis-x', 'analysis-y', 'analysis-filtered'].forEach(id => $(id).addEventListener('change', prepareAnalysis));
+
+  function resetAnalysisSelection() {
+    analysisSelection.clear();
+    $('analysis-locations').querySelectorAll('input').forEach(input => { input.checked = false; });
+    $('analysis-filtered').checked = false;
+    prepareAnalysis();
+  }
+
+  $('analysis-clear').addEventListener('click', resetAnalysisSelection);
+  $('analysis-locations').addEventListener('change', event => {
+    const input = event.target;
+    if (input.checked) analysisSelection.add(input.value);
+    else analysisSelection.delete(input.value);
+    prepareAnalysis();
+  });
+  for (const id of ['shape-combined', 'shape-grouped']) {
+    $(id).addEventListener('click', () => {
+      $('shape-combined').setAttribute('aria-pressed', String(id === 'shape-combined'));
+      $('shape-grouped').setAttribute('aria-pressed', String(id === 'shape-grouped'));
+      prepareAnalysis();
+    });
+  }
+  $('shape-variable').addEventListener('change', prepareAnalysis);
+  for (const id of ['shape-central', 'relation-central']) {
+    $(id).addEventListener('click', () => {
+      const button = $(id);
+      const pressed = button.getAttribute('aria-pressed') !== 'true';
+      button.setAttribute('aria-pressed', String(pressed));
+      button.textContent = pressed ? 'Restaurar vista completa'
+        : id === 'shape-central' ? 'Ver el 90 % central' : 'Acercar a los valores centrales';
+      prepareAnalysis();
+    });
+  }
+  $('cost-section').addEventListener('toggle', () => {
+    requestStatistics();
+  });
   $('predict-x').addEventListener('input', renderPrediction);
   $('rubric-variables').addEventListener('click', () => {
-    if (state.data.columns.area < 0 || state.data.columns.price < 0) { message('Esta base necesita columnas de Metraje o Superficie y Valor o Precio para estudiar las variables de la rúbrica.'); return; }
+    if (state.data.columns.area < 0 || state.data.columns.price < 0) { message('Esta base necesita columnas de Metraje o Superficie y Valor o Precio para usar estas variables.'); return; }
     $('analysis-x').value = state.data.columns.area;
     $('analysis-y').value = state.data.columns.price;
-    $('analysis-filtered').checked = false;
     prepareAnalysis();
   });
   document.querySelectorAll('[data-theta]').forEach(input => input.addEventListener('input', () => {
@@ -2372,12 +2841,16 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   });
   $('help-form').addEventListener('submit', event => {
     event.preventDefault();
+    if (aiHelpBusy) return;
     const question = $('help-input').value;
     $('help-input').value = '';
     askHelp(question);
   });
-  document.querySelectorAll('[data-help-question]').forEach(button => button.addEventListener('click', () => askHelp(button.dataset.helpQuestion)));
-  appendHelpMessage('Hola. Soy la ayuda de Terrenos Azuay. Puedes preguntarme por los filtros, una ficha por su ID o los resultados estadísticos. Por ejemplo: «¿Qué significa R²?» o «¿Por qué se usan pocas filas?». Mis respuestas se calculan con reglas de ayuda y los datos actuales.');
+  document.querySelectorAll('[data-help-question]').forEach(button => button.addEventListener('click', () => {
+    setHelpOpen(true);
+    askHelp(button.dataset.helpQuestion);
+  }));
+  appendHelpMessage('Hola. Soy la ayuda de Terrenos Azuay. Puedes preguntarme por los filtros, una ficha por su ID o los resultados estadísticos. Por ejemplo: «¿Qué significa R²?» o «¿Por qué se usan pocas filas?». Consulta los resultados de la selección que estés viendo.');
   if (window.ResizeObserver && window.Plotly) {
     const sizes = new WeakMap();
     const resizePlots = new ResizeObserver(entries => {
