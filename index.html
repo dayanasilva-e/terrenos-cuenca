@@ -572,7 +572,13 @@ footer { padding-bottom: 90px; }
         </details>
         <section class="study-section"><h3>Medidas descriptivas de X e Y</h3>
           <p class="small">La media aritmética es el promedio habitual. La geométrica es la raíz n-ésima del producto y la armónica es el inverso del promedio de los recíprocos. La página calcula estas dos últimas si todos los valores son positivos. La clase modal es el intervalo con más datos en la distribución completa de cada grupo.</p>
-          <div id="dispersion-table" class="comparison-scroll"></div><p id="dispersion-reading" class="chart-reading"></p>
+          <div id="dispersion-table" class="comparison-scroll"></div>
+          <details class="method">
+            <summary>Ver todos los intervalos y comprobar el total de datos</summary>
+            <p class="small">Las frecuencias se suman hasta llegar al total de pares válidos. Se resalta la clase modal, que es el intervalo con más datos. Cada intervalo incluye su límite inferior. El último incluye también su límite superior.</p>
+            <div id="paired-frequencies" class="two-charts"></div>
+          </details>
+          <p id="dispersion-reading" class="chart-reading"></p>
         </section>
         <button type="button" class="text-button analysis-help" data-help-question="Explícame la distribución actual, su asimetría, curtosis y los posibles atípicos.">Preguntar sobre esta distribución ↗</button>
       </section>
@@ -2358,6 +2364,26 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       + 'Una predicción puntual no garantiza el valor real; revisa el error de validación.';
   }
 
+  function renderPairedFrequencies(descriptions, names, units) {
+    $('paired-frequencies').innerHTML = ['x', 'y'].map(key => {
+      const summary = descriptions[key];
+      const { bins } = C.histogramBins(summary, false);
+      const highest = Math.max(...bins.map(bin => bin.count));
+      let accumulated = 0;
+      const rows = bins.map(({ from, to, count }, index) => {
+        accumulated += count;
+        const bounds = from === to ? format(from)
+          : '[' + format(from) + ' a ' + format(to) + (index === bins.length - 1 ? ']' : ')');
+        const isModal = count === highest;
+        return '<tr><th scope="row">' + escape(bounds) + (isModal ? ' · Modal' : '')
+          + '</th><td' + (isModal ? ' class="selected-best"' : '') + '>' + count + '</td><td>' + accumulated + '</td></tr>';
+      }).join('');
+      return '<div class="comparison-scroll"><table class="dispersion-table"><caption>' + escape(names[key] + ' (' + units[key].base + ')')
+        + ' · ' + summary.n + ' datos válidos</caption><thead><tr><th scope="col">Intervalo</th><th scope="col">Frecuencia</th><th scope="col">Acumulada</th></tr></thead>'
+        + '<tbody>' + rows + '</tbody><tfoot><tr><th scope="row">Total</th><td>' + accumulated + '</td><td>' + accumulated + '</td></tr></tfoot></table></div>';
+    }).join('');
+  }
+
   function renderStudyText() {
     const names = analysisNames();
     const units = analysisUnits();
@@ -2366,7 +2392,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     const result = C.study(state.points, state.theta0, state.theta1, state.fit);
     if (!result) {
       ['covariance-value', 'pearson-value', 'optimal-intercept', 'optimal-slope', 'mse-value', 'best-mse-value', 'rmse-value', 'mae-value'].forEach(id => { $(id).textContent = '—'; });
-      ['dispersion-table', 'statistical-conclusions'].forEach(id => { $(id).textContent = 'No hay pares numéricos válidos con esta selección.'; });
+      ['dispersion-table', 'paired-frequencies', 'statistical-conclusions'].forEach(id => { $(id).textContent = 'No hay pares numéricos válidos con esta selección.'; });
       ['dispersion-reading', 'association-reading', 'mse-reading', 'residual-reading', 'residual-histogram-reading', 'validation-reading'].forEach(id => { $(id).textContent = 'Amplía los filtros o selecciona otras variables para calcular este resultado.'; });
       ['covariance-unit', 'mse-unit', 'rmse-unit'].forEach(id => { $(id).textContent = ''; });
       renderPrediction();
@@ -2378,6 +2404,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       x: C.describeShape(state.points.map(point => point.x)),
       y: C.describeShape(state.points.map(point => point.y))
     };
+    renderPairedFrequencies(descriptions, names, units);
     const rows = [
       ['Observaciones', 'n', ''], ['Media aritmética', 'mean', 'base'], ['Media geométrica', 'geometric', 'base'], ['Media armónica', 'harmonic', 'base'], ['Clase modal', 'modal', 'base'], ['Mediana', 'median', 'base'],
       ['Q1', 'q1', 'base'], ['Q3', 'q3', 'base'], ['Rango intercuartílico', 'iqr', 'base'], ['Mínimo', 'minimum', 'base'], ['Máximo', 'maximum', 'base'],
