@@ -346,6 +346,8 @@ footer { padding-bottom: 90px; }
 .explore-parishes .text-button { margin-top: 8px; }
 .shape-coefficients { margin-top: 18px; }
 .shape-coefficients .plot { height: 265px; }
+.model-line { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.regression-controls { margin: 18px 0; }
 </style>
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="https://cdn.plot.ly/plotly-4.1.1.min.js"></script>
@@ -509,7 +511,7 @@ footer { padding-bottom: 90px; }
 
     <section id="view-analisis" class="view" aria-labelledby="analysis-title" hidden>
       <div class="page-heading"><p class="eyebrow dark">ANÁLISIS ESTADÍSTICO</p><h1 id="analysis-title">Análisis de terrenos</h1><p>Compara ubicaciones, entiende la distribución de los datos y explora cuánto se puede explicar con una recta.</p></div>
-      <nav class="analysis-sections" aria-label="Contenido del estudio"><a href="#dispersion-section">Distribución</a><a href="#association-section">Relación y regresión</a><a href="#residual-section">Error y residuos</a><a href="#conclusion-section">Conclusiones</a></nav>
+      <nav class="analysis-sections" aria-label="Contenido del estudio"><a href="#dispersion-section">Distribución</a><a href="#association-section">Relación y regresión</a><a href="#cost-section">Controles de error y 3D</a><a href="#residual-section">Error y residuos</a><a href="#conclusion-section">Conclusiones</a></nav>
 
       <section class="panel">
         <div class="section-top analysis-scope-head">
@@ -520,7 +522,7 @@ footer { padding-bottom: 90px; }
           <summary><span id="analysis-location-label">Ubicaciones</span></summary>
           <div id="analysis-locations" class="location-options" aria-label="Ubicaciones del análisis"></div>
         </details>
-        <label class="check-label analysis-explore-check"><input type="checkbox" id="analysis-filtered">Usar los filtros de Explorar</label>
+        <label class="check-label analysis-explore-check"><input type="checkbox" id="analysis-filtered" checked>Usar los filtros de Explorar</label>
         <p id="analysis-filter-note" class="small" hidden></p>
         <details class="method analysis-variables"><summary>Elegir variables de la regresión</summary>
           <div class="analysis-controls">
@@ -574,35 +576,40 @@ footer { padding-bottom: 90px; }
         </div><p id="association-reading" class="chart-reading"></p>
       </section>
       <section class="panel relation-panel">
-        <div class="section-top"><h2>Relación entre las variables</h2><span class="small">Puntos observados y recta del modelo</span></div>
+        <div class="section-top"><h2>Recta de regresión lineal</h2><span class="small">Cada punto es un anuncio</span></div>
+        <p><strong>Modelo general</strong> <span class="equation">Ŷ = θ₀ + θ₁ × X</span></p>
+        <p class="small" id="model-terms">Ŷ es la estimación. θ₀ es el valor inicial y θ₁ es el cambio estimado cuando X aumenta una unidad.</p>
+        <p><strong>Mejor ajuste con los filtros activos</strong><span id="best-model-equation" class="equation model-line"></span></p>
+        <p><strong>Tu recta, al mover las barras</strong><span id="model-equation" class="equation model-line"></span></p>
+        <p id="model-example" class="chart-reading"></p>
+        <div class="two-controls regression-controls">
+          <label class="range-label"><span>θ₀ <output id="theta0-value">—</output></span><input type="range" data-theta="0" min="-1" max="1" step="any" value="0" disabled></label>
+          <label class="range-label"><span>θ₁ <output id="theta1-value">—</output></span><input type="range" data-theta="1" min="-1" max="1" step="any" value="0" disabled></label>
+        </div>
         <div id="relation-chart" class="plot large" aria-label="Dispersión de las variables con regresión lineal"></div>
         <p id="relation-reading" class="chart-reading"></p>
-        <p id="model-equation" class="equation"></p>
         <div class="actions">
           <button class="button subtle" type="button" id="relation-central" aria-pressed="false">Acercar a los valores centrales</button>
           <button class="text-button" type="button" data-help-question="¿Qué significa el R² y el RMSE de la regresión con estos filtros?">Preguntar sobre esta regresión ↗</button>
         </div>
       </section>
-      <details class="panel analysis-cost" id="cost-section">
-      <summary>Laboratorio de regresión · mover θ y ver el costo</summary>
+      <section class="panel analysis-cost" id="cost-section" aria-labelledby="cost-title">
       <div class="metrics">
         <div class="metric"><span>R² de tu recta</span><strong id="analysis-r2">—</strong><small id="analysis-r2-note"></small></div>
         <div class="metric"><span>Costo J de tu recta</span><strong id="analysis-cost">—</strong></div>
         <div class="metric"><span>Mejor R² lineal</span><strong id="analysis-best">—</strong></div>
         <div class="metric"><span>Pares de la regresión</span><strong id="analysis-count">—</strong><small id="analysis-excluded"></small></div>
       </div>
-      <div class="section-heading"><div><p class="eyebrow dark">03 · PRUEBA TUS PROPIOS PARÁMETROS</p><h2>Explora cómo mejorar la recta</h2><p class="muted">Busca un J menor y un R² más cercano a 1. El botón de mejor modelo encuentra θ₀ y θ₁ óptimos.</p></div><div class="actions"><button class="button primary" id="best-model">Restaurar mejor ajuste</button><button class="button subtle" id="zero-model">Poner θ₀ y θ₁ en cero</button></div></div>
+      <div class="section-heading"><div><p class="eyebrow dark">03 · PRUEBA TUS PROPIOS PARÁMETROS</p><h2 id="cost-title">Laboratorio de regresión y superficie 3D</h2><p class="muted">Busca un J menor y un R² más cercano a 1. El botón de mejor modelo encuentra θ₀ y θ₁ óptimos.</p></div><div class="actions"><button class="button primary" id="best-model">Restaurar mejor ajuste</button><button class="button subtle" id="zero-model">Poner θ₀ y θ₁ en cero</button></div></div>
       <div class="two-charts">
         <section class="panel">
           <h3>Valor base · θ₀</h3><p class="small">El valor estimado de Y cuando X vale cero.</p>
           <div id="theta0-chart" class="plot" aria-label="Theta cero respecto al costo"></div>
-          <label class="range-label"><span>θ₀ <output id="theta0-value">—</output></span><input type="range" data-theta="0" min="-1" max="1" step="any" value="0" disabled></label>
           <p id="theta0-reading" class="chart-reading"></p>
         </section>
         <section class="panel">
           <h3>Cambio por unidad · θ₁</h3><p class="small">Cuánto cambia Y cuando X aumenta una unidad.</p>
           <div id="theta1-chart" class="plot" aria-label="Theta uno respecto al costo"></div>
-          <label class="range-label"><span>θ₁ <output id="theta1-value">—</output></span><input type="range" data-theta="1" min="-1" max="1" step="any" value="0" disabled></label>
           <p id="theta1-reading" class="chart-reading"></p>
         </section>
       </div>
@@ -615,7 +622,7 @@ footer { padding-bottom: 90px; }
         </div>
         <p id="surface-reading" class="chart-reading"></p>
       </section>
-      </details>
+      </section>
       <section class="panel study-section" id="residual-section">
         <p class="eyebrow dark">04 · ¿CUÁNTO SE EQUIVOCA LA RECTA?</p><h2>Error Medio Cuadrático y residuos</h2>
         <div class="metrics">
@@ -1927,9 +1934,8 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
 
   function analysisRows() {
     const filtersOn = $('analysis-filtered').checked;
-    // Una selección de ubicaciones aquí reemplaza las ubicaciones de Explorar.
-    const candidates = !filtersOn ? state.data.records : !analysisSelection.size ? state.filtered
-      : C.filterRecords(state.data.records, { ...selectedFilters(), parishes: null }, state.favorites);
+    // Las ubicaciones locales se aplican sobre el conjunto de origen elegido.
+    const candidates = filtersOn ? state.filtered : state.data.records;
     return analysisSelection.size ? candidates.filter(row => analysisSelection.has(row.parishKey)) : candidates;
   }
 
@@ -1943,7 +1949,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     note.hidden = !$('analysis-filtered').checked;
     const filters = selectedFilters();
     const active = [
-      !analysisSelection.size && filters.parishes.size ? exploreParishNames().join(', ') : '',
+      filters.parishes.size ? exploreParishNames().join(', ') : '',
       filters.price === null ? '' : 'hasta ' + money(filters.price),
       filters.area === null ? '' : 'desde ' + decimal(filters.area) + ' m²',
       filters.zone,
@@ -1955,7 +1961,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       filters.status === 'all' ? '' : filters.status === 'inventory' ? 'oferta activa o sin confirmar' : 'solo disponibles'
     ].filter(Boolean);
     note.textContent = (active.length ? 'Filtros aplicados: ' + active.join(' · ') + '. ' : 'Sin filtros adicionales. ')
-      + (analysisSelection.size && filters.parishes.size ? 'Se usan las ubicaciones elegidas en Análisis.' : '');
+      + (analysisSelection.size && filters.parishes.size ? 'Se incluyen solo las ubicaciones que coinciden en Explorar y Análisis.' : '');
   }
 
   function colorForLocation(key) {
@@ -2206,7 +2212,9 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       ['relation-reading', 'theta0-reading', 'theta1-reading', 'surface-reading'].forEach(id => {
         $(id).textContent = 'Selecciona variables con pares numéricos válidos para interpretar este gráfico.';
       });
-      $('model-equation').textContent = 'Ŷ = θ₀ + θ₁X';
+      $('model-equation').textContent = $('best-model-equation').textContent = 'No definido con esta selección';
+      $('model-example').textContent = 'Elige datos con valores de X e Y para calcular un ejemplo.';
+      $('model-terms').textContent = 'Ŷ es la estimación. θ₀ es el valor inicial y θ₁ es el cambio estimado cuando X aumenta una unidad.';
       $('analysis-r2-note').textContent = 'R² requiere variación en Y y al menos dos filas.';
       requestStatistics();
       return;
@@ -2228,8 +2236,19 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       input.value = String(input.dataset.theta === '0' ? a : b);
       input.setAttribute('aria-valuetext', format(Number(input.value)));
     });
-    $('model-equation').textContent = names.y + ' estimado = ' + format(a)
-      + (b < 0 ? ' − ' : ' + ') + format(Math.abs(b)) + ' × ' + names.x;
+    const units = analysisUnits();
+    const equation = (base, slope) => 'Ŷ = ' + format(base)
+      + (slope < 0 ? ' − ' : ' + ') + format(Math.abs(slope)) + ' × X';
+    $('model-equation').textContent = equation(a, b);
+    $('best-model-equation').textContent = equation(model.a, model.b);
+    $('model-terms').textContent = 'X es ' + names.x + ' (' + units.x.base + ') y Ŷ es ' + names.y
+      + ' estimado (' + units.y.base + '). θ₀ indica cuánto estima la recta cuando X es cero. θ₁ indica cuánto cambia la estimación por cada unidad adicional de X.'
+      + (state.points.every(point => point.x > 0) || state.points.every(point => point.x < 0) ? ' El cero queda fuera de los datos observados.' : '')
+      + (model.xx === 0 ? ' Con X constante hay varios ajustes equivalentes.' : '');
+    const exampleX = C.median(state.points.map(point => point.x));
+    $('model-example').textContent = 'Ejemplo con tu recta. Si X = ' + format(exampleX) + ' ' + units.x.base
+      + ', entonces Ŷ = ' + format(a) + (b < 0 ? ' − ' : ' + ') + format(Math.abs(b)) + ' × (' + format(exampleX) + ') ≈ '
+      + format(a + b * exampleX) + ' ' + units.y.base + '.';
     const explanations = C.interpretations(model, a, b, names.x, names.y, format);
     $('theta0-reading').textContent = explanations.base;
     $('theta1-reading').textContent = explanations.slope;
@@ -2478,8 +2497,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
           yaxis: { ...plotLayout.yaxis, ...axisLabels([...costs, current.cost]), title: { text: 'Error J' } }
         });
         const focus = $('relation-central').getAttribute('aria-pressed') === 'true' ? regressionFocus(points) : null;
-        const costOpen = $('cost-section').open;
-        const showManual = costOpen && (a !== model.a || b !== model.b);
+        const showManual = a !== model.a || b !== model.b;
         await Promise.all([
           drawPlot('relation-chart', [
             ...regressionMarkers(points),
@@ -2495,7 +2513,6 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
             yaxis: { ...plotLayout.yaxis, ...axisLabels(focus ? focus.y : [...yValues, ...currentY, ...bestY]),
               ...(focus ? { range: focus.y } : {}), title: { text: names.y } }
           }),
-          ...(costOpen ? [
           drawCut('theta0-chart', axis0, axis0.map(value => C.evaluate(model, value, b).cost), a, 'Valor base θ₀'),
           drawCut('theta1-chart', axis1, axis1.map(value => C.evaluate(model, a, value).cost), b, 'Cambio θ₁'),
           drawPlot('surface-chart', [
@@ -2520,7 +2537,6 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
               camera: { eye: { x: 1.5, y: 1.6, z: 1.2 } }, aspectmode: 'cube'
             }
           })
-          ] : [])
         ]);
       }
     } catch (error) {
@@ -2834,9 +2850,6 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       prepareAnalysis();
     });
   }
-  $('cost-section').addEventListener('toggle', () => {
-    requestStatistics();
-  });
   $('predict-x').addEventListener('input', renderPrediction);
   $('rubric-variables').addEventListener('click', () => {
     if (state.data.columns.area < 0 || state.data.columns.price < 0) { message('Esta base necesita columnas de Metraje o Superficie y Valor o Precio para usar estas variables.'); return; }
