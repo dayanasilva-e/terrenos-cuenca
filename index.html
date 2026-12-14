@@ -352,6 +352,11 @@ footer { padding-bottom: 90px; }
 .alternative-option { border: 1px solid #ead4df; border-radius: 12px; padding: 14px; min-width: 0; }
 .alternative-option h3 { margin-top: 0; }
 .alternative-option .actions { flex-wrap: wrap; }
+.percentile-controls { max-width: 700px; margin: 16px 0; }
+.percentile-controls label { display: grid; align-content: start; gap: 6px; min-width: 0; }
+#percentile-result { display: block; font-size: 1.2rem; color: var(--wine); }
+#percentile-reading { margin: 6px 0 0; }
+#percentile-steps li { padding: 4px 0; overflow-wrap: anywhere; }
 </style>
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="https://cdn.plot.ly/plotly-4.1.1.min.js"></script>
@@ -520,7 +525,7 @@ footer { padding-bottom: 90px; }
 
     <section id="view-analisis" class="view" aria-labelledby="analysis-title" hidden>
       <div class="page-heading"><p class="eyebrow dark">ANÁLISIS ESTADÍSTICO</p><h1 id="analysis-title">Análisis de terrenos</h1><p>Compara ubicaciones, entiende la distribución de los datos y explora cuánto se puede explicar con una recta.</p></div>
-      <nav class="analysis-sections" aria-label="Contenido del estudio"><a href="#dispersion-section">Distribución</a><a href="#association-section">Relación y regresión</a><a href="#cost-section">Controles de error y 3D</a><a href="#residual-section">Error y residuos</a><a href="#conclusion-section">Conclusiones</a></nav>
+      <nav class="analysis-sections" aria-label="Contenido del estudio"><a href="#dispersion-section">Distribución</a><a href="#percentile-section">Percentiles</a><a href="#association-section">Relación y regresión</a><a href="#cost-section">Controles de error y 3D</a><a href="#residual-section">Error y residuos</a><a href="#conclusion-section">Conclusiones</a></nav>
 
       <section class="panel">
         <div class="section-top analysis-scope-head">
@@ -581,6 +586,23 @@ footer { padding-bottom: 90px; }
           <p id="dispersion-reading" class="chart-reading"></p>
         </section>
         <button type="button" class="text-button analysis-help" data-help-question="Explícame la distribución actual, su asimetría, curtosis y los posibles atípicos.">Preguntar sobre esta distribución ↗</button>
+      </section>
+      <section class="panel study-section" id="percentile-section" aria-labelledby="percentile-title">
+        <div class="section-top"><div><h2 id="percentile-title">Calculadora de percentiles</h2><p class="small">Usa todos los valores válidos de la selección activa en Análisis.</p></div></div>
+        <div class="two-controls percentile-controls">
+          <label>Variable<select id="percentile-variable"><option value="price">Precio total (USD)</option><option value="area">Superficie (m²)</option><option value="unit">Precio por m² (USD/m²)</option></select></label>
+          <label>Percentil deseado<input id="percentile-input" type="text" inputmode="decimal" value="90" aria-describedby="percentile-limits"><small id="percentile-limits">De 0 a 100. Puedes usar decimales.</small></label>
+        </div>
+        <div class="chart-reading" aria-live="polite" aria-atomic="true">
+          <strong id="percentile-result"></strong>
+          <p id="percentile-reading"></p>
+        </div>
+        <h3>Fórmula y cálculo paso a paso</h3>
+        <p class="small">Ordena los datos de menor a mayor. <i>n</i> es la cantidad de valores válidos, <i>p</i> el percentil, <i>L</i> la posición contando desde 1 e <i>i</i> la parte entera de <i>L</i>.</p>
+        <p class="equation">L = 1 + (n − 1) × p / 100</p>
+        <p class="equation">P<sub>p</sub> = x<sub>i</sub> + (L − i) × (x<sub>i+1</sub> − x<sub>i</sub>)</p>
+        <p class="small">Si la posición es entera, toma el valor de esa posición. Si tiene decimales, interpola entre los dos valores vecinos.</p>
+        <ol id="percentile-steps"></ol>
       </section>
       <section class="panel study-section" id="association-section">
         <p class="eyebrow dark">02 · ¿SE MUEVEN JUNTAS?</p><h2>Covarianza, Pearson y regresión</h2>
@@ -2180,6 +2202,56 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     }).join(' · ') + '. ' + guide + (groups.some(group => group.stats.n < 10) ? ' Interpreta con cautela los grupos con menos de 10 observaciones.' : '');
   }
 
+  function renderPercentile(rows) {
+    const raw = $('percentile-input').value.trim();
+    const validNumber = /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(raw);
+    const p = validNumber ? Number(raw.replace(',', '.')) : NaN;
+    const valid = Number.isFinite(p) && p >= 0 && p <= 100;
+    $('percentile-input').setAttribute('aria-invalid', String(!valid));
+    const steps = $('percentile-steps');
+    steps.replaceChildren();
+    if (!valid) {
+      $('percentile-result').textContent = 'Ingresa un percentil entre 0 y 100.';
+      $('percentile-reading').textContent = '';
+      return;
+    }
+    const key = $('percentile-variable').value;
+    const variable = shapeVariables[key];
+    const values = rows.map(record => record[key]).filter(Number.isFinite).sort((a, b) => a - b);
+    const n = values.length;
+    if (!n) {
+      $('percentile-result').textContent = 'No hay valores para calcular el percentil.';
+      $('percentile-reading').textContent = rows.length
+        ? 'La variable elegida no tiene valores válidos en esta selección.' : 'Ningún anuncio coincide con los filtros activos.';
+      return;
+    }
+    const fraction = p / 100;
+    const index = (n - 1) * fraction;
+    const low = Math.floor(index);
+    const high = Math.ceil(index);
+    const weight = index - low;
+    const result = C.percentile(values, fraction);
+    const label = 'P' + format(p);
+    $('percentile-result').textContent = variable.label + ' · ' + label + ' = ' + variable.value(result);
+    const count = values.filter(value => value <= result).length;
+    $('percentile-reading').textContent = count + ' de ' + n + ' valores válidos están en ese valor o por debajo.'
+      + (rows.length > n ? ' Se excluyeron ' + (rows.length - n) + ' anuncios sin dato válido para esta variable.' : '');
+    const position = 'L = 1 + (' + n + ' − 1) × ' + format(p) + ' / 100 = ' + format(index + 1) + '.';
+    const calculation = low === high
+      ? label + ' = x en la posición ' + (low + 1) + ' = ' + variable.value(result) + '.'
+      : label + ' = ' + format(values[low]) + ' + ' + format(weight) + ' × (' + format(values[high]) + ' − ' + format(values[low])
+        + ') ≈ ' + variable.value(result) + '.';
+    const lines = [position];
+    if (low !== high) lines.push('Posición ' + (low + 1) + ': ' + variable.value(values[low])
+      + '. Posición ' + (high + 1) + ': ' + variable.value(values[high]) + '.');
+    lines.push(calculation);
+    steps.replaceChildren(...lines.map(line => {
+      const item = document.createElement('li');
+      item.textContent = line;
+      return item;
+    }));
+  }
+
   function updateDistribution(rows) {
     if (state.view !== 'analisis') return;
     const key = $('shape-variable').value;
@@ -2193,6 +2265,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     distributionRevision++;
     const { all, groups } = buildDistribution(rows, key);
     currentDistribution = { key, all, groups, rows, data: state.data };
+    renderPercentile(rows);
     const variable = shapeVariables[key];
     const total = { id: '', name: 'Selección completa', stats: all };
     const validGroups = groups.filter(group => group.stats);
@@ -2924,6 +2997,8 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     });
   }
   $('shape-variable').addEventListener('change', prepareAnalysis);
+  $('percentile-variable').addEventListener('change', () => renderPercentile(analysisRows()));
+  $('percentile-input').addEventListener('input', () => renderPercentile(analysisRows()));
   for (const id of ['shape-central', 'relation-central']) {
     $(id).addEventListener('click', () => {
       const button = $(id);
