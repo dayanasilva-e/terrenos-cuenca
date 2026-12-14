@@ -348,6 +348,10 @@ footer { padding-bottom: 90px; }
 .shape-coefficients .plot { height: 265px; }
 .model-line { display: block; margin-top: 4px; overflow-wrap: anywhere; }
 .regression-controls { margin: 18px 0; }
+.alternative-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.alternative-option { border: 1px solid #ead4df; border-radius: 12px; padding: 14px; min-width: 0; }
+.alternative-option h3 { margin-top: 0; }
+.alternative-option .actions { flex-wrap: wrap; }
 </style>
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="https://cdn.plot.ly/plotly-4.1.1.min.js"></script>
@@ -506,6 +510,11 @@ footer { padding-bottom: 90px; }
         </div>
       </div>
       <div id="comparison" class="panel"></div>
+      <section class="panel study-section" aria-labelledby="alternative-title">
+        <h2 id="alternative-title">Otras opciones de terreno según tus prioridades</h2>
+        <p id="alternative-note" class="small" aria-live="polite"></p>
+        <div id="alternative-options" class="alternative-options"></div>
+      </section>
       <div class="actions"><a href="#explorar" class="button primary">Volver a los terrenos</a><button class="button subtle" id="clear-comparison">Vaciar comparación</button></div>
     </section>
 
@@ -562,6 +571,7 @@ footer { padding-bottom: 90px; }
           <p>Los cuartiles se interpolan linealmente. Se marcan como posibles atípicos los valores por debajo de Q1 − 1,5 × RIC o por encima de Q3 + 1,5 × RIC. Los bigotes terminan en las observaciones extremas dentro de esos límites.</p>
         </details>
         <section class="study-section"><h3>Medidas descriptivas de X e Y</h3>
+          <p class="small">La media aritmética es el promedio habitual. La geométrica es la raíz n-ésima del producto y la armónica es el inverso del promedio de los recíprocos. La página calcula estas dos últimas si todos los valores son positivos. La clase modal es el intervalo con más datos en la distribución completa de cada grupo.</p>
           <div id="dispersion-table" class="comparison-scroll"></div><p id="dispersion-reading" class="chart-reading"></p>
         </section>
         <button type="button" class="text-button analysis-help" data-help-question="Explícame la distribución actual, su asimetría, curtosis y los posibles atípicos.">Preguntar sobre esta distribución ↗</button>
@@ -1014,7 +1024,11 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     const low = sorted.filter(value => value < lower);
     const high = sorted.filter(value => value > upper);
     const populationSd = sd * Math.sqrt((n - 1) / n);
-    return { ...stats, sorted, q1, median, q3, iqr, low, high,
+    const positive = sorted[0] > 0;
+    const geometric = positive ? Math.exp(sorted.reduce((sum, value) => sum + Math.log(value) / n, 0)) : null;
+    // Escalar por el mínimo mantiene acotados los recíprocos.
+    const harmonic = positive ? sorted[0] / sorted.reduce((sum, value) => sum + (sorted[0] / value) / n, 0) : null;
+    return { ...stats, sorted, geometric, harmonic, q1, median, q3, iqr, low, high,
       lowerWhisker: sorted[low.length], upperWhisker: sorted[n - high.length - 1],
       pearsonSkew: sd > 0 ? 3 * (mean - median) / sd : null,
       excessKurtosis: n >= 4 && populationSd > 0
@@ -1033,6 +1047,12 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     }));
     for (const value of visible) bins[step > 0 ? Math.min(count - 1, Math.floor((value - minimum) / step)) : 0].count++;
     return { bins, visible: visible.length, minimum, maximum, step };
+  }
+
+  function modalClasses(summary) {
+    const { bins } = histogramBins(summary, false);
+    const count = Math.max(...bins.map(bin => bin.count));
+    return bins.filter(bin => bin.count === count);
   }
 
   function study(points, a, b, model = summarize(points)) {
@@ -1095,7 +1115,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   }
 
   const api = { normalize, parishKey, number, safeUrl, yesNo, availability, ingest, compareOptions, describe, study, crossValidate,
-    filterRecords, median, summarize, evaluate, sequence, interpretations, displayParish, describeShape, histogramBins, percentile };
+    filterRecords, median, summarize, evaluate, sequence, interpretations, displayParish, describeShape, histogramBins, modalClasses, percentile };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TerrenosCore = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -1474,8 +1494,37 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     };
   }
 
+  function renderAlternatives(selected, preferences) {
+    const selectedUrls = new Set(selected.map(record => record.url).filter(Boolean));
+    const candidates = state.data.records.filter(record => !state.comparison.has(record.key)
+      && (!record.url || !selectedUrls.has(record.url)));
+    const { ranking, totalWeight } = C.compareOptions(candidates, preferences);
+    const unique = new Set();
+    const recommendations = ranking.filter(({ record }) => {
+      const alias = record.url || record.key;
+      if (unique.has(alias)) return false;
+      unique.add(alias);
+      return true;
+    }).slice(0, 3);
+    $('alternative-note').textContent = !recommendations.length
+      ? 'No hay otras opciones que cumplan tus requisitos de precio, superficie y servicios.'
+      : ranking.length > 1 && !totalWeight
+        ? 'Ajusta los pesos de tus prioridades para ordenar las alternativas.'
+        : 'Sugerencias de la base completa según tus límites y tus pesos. El puntaje se calcula entre las alternativas que cumplen.';
+    $('alternative-options').innerHTML = ranking.length > 1 && !totalWeight ? '' : recommendations.map(({ record, score }) =>
+      '<article class="alternative-option"><h3>' + escape(record.parish) + ' · ID ' + escape(record.id) + '</h3>'
+      + '<p><strong>' + escape(money(record.price)) + '</strong> · '
+      + escape(record.area === null ? 'Superficie sin dato' : decimal(record.area) + ' m²') + '</p>'
+      + '<p class="small">' + escape(record.unit === null ? 'Precio por m² sin dato' : money(record.unit) + '/m²')
+      + ' · Servicios: ' + escape(record.services) + '</p>'
+      + '<p class="small">' + (score === null ? 'Cumple tus requisitos' : decimal(score) + ' de 100 puntos de afinidad') + '</p>'
+      + '<div class="actions"><button class="button subtle" data-detail="' + escape(record.key) + '">Ver ficha</button>'
+      + (record.url ? link(record.url, 'Abrir anuncio ↗', 'button primary') : '') + '</div></article>').join('');
+  }
+
   function renderComparisonAnalysis(list = state.data.records.filter(record => state.comparison.has(record.key))) {
     const preferences = comparisonPreferences();
+    if (state.view === 'comparar') renderAlternatives(list, preferences);
     const result = C.compareOptions(list, preferences);
     const label = record => {
       const details = [record.area !== null ? decimal(record.area) + ' m²' : '',
@@ -2019,12 +2068,20 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       + (groups.some(group => group.stats.n < 5) ? ' Hay ubicaciones con menos de 5 datos; compara con cautela.' : '');
   }
 
+  function describeModalClass(stats, display) {
+    const bins = C.modalClasses(stats);
+    const intervals = bins.map(({ from, to }) => from === to ? display(from) : display(from) + ' a ' + display(to));
+    return (bins.length > 1 ? 'Empate: ' : '') + intervals.join(' · ') + ' (' + bins[0].count + (bins[0].count === 1 ? ' dato' : ' datos') + (bins.length > 1 ? ' por clase' : '') + ')';
+  }
+
   function renderShapeTable(groups, variable) {
-    const names = ['Ubicación', 'n', 'Media', 'Mediana', 'Q1', 'Q3', 'RIC', 'Pearson', 'Exceso de curtosis', 'Atípicos abajo', 'Atípicos arriba'];
+    const names = ['Ubicación', 'n', 'Media aritmética', 'Media geométrica', 'Media armónica', 'Clase modal', 'Mediana', 'Q1', 'Q3', 'RIC', 'Pearson', 'Exceso de curtosis', 'Atípicos abajo', 'Atípicos arriba'];
     const cells = groups.map(({ name, stats }) => {
-      const values = stats ? [stats.n, ...['mean', 'median', 'q1', 'q3', 'iqr'].map(key => variable.value(stats[key])),
+      const values = stats ? [stats.n, variable.value(stats.mean),
+        ...['geometric', 'harmonic'].map(key => stats[key] === null ? 'No definida' : variable.value(stats[key])),
+        describeModalClass(stats, variable.value), ...['median', 'q1', 'q3', 'iqr'].map(key => variable.value(stats[key])),
         format(stats.pearsonSkew), format(stats.excessKurtosis), stats.low.length, stats.high.length]
-        : [0, ...Array(9).fill('—')];
+        : [0, ...Array(12).fill('—')];
       return '<tr><th scope="row">' + escape(name) + '</th>' + values.map(value => '<td>' + escape(String(value)) + '</td>').join('') + '</tr>';
     });
     $('shape-table').innerHTML = '<table class="dispersion-table"><caption>' + variable.label + ' · medidas de la distribución</caption><thead><tr>'
@@ -2322,12 +2379,12 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       y: C.describeShape(state.points.map(point => point.y))
     };
     const rows = [
-      ['Observaciones', 'n', ''], ['Media', 'mean', 'base'], ['Mediana', 'median', 'base'],
+      ['Observaciones', 'n', ''], ['Media aritmética', 'mean', 'base'], ['Media geométrica', 'geometric', 'base'], ['Media armónica', 'harmonic', 'base'], ['Clase modal', 'modal', 'base'], ['Mediana', 'median', 'base'],
       ['Q1', 'q1', 'base'], ['Q3', 'q3', 'base'], ['Rango intercuartílico', 'iqr', 'base'], ['Mínimo', 'minimum', 'base'], ['Máximo', 'maximum', 'base'],
       ['Rango', 'range', 'base'], ['Varianza muestral', 'variance', 'squared'], ['Desviación estándar muestral', 'sd', 'base'], ['Coeficiente de variación', 'cv', '%'],
       ['Asimetría de Pearson', 'pearsonSkew', ''], ['Exceso de curtosis', 'excessKurtosis', '']
     ];
-    const cell = (key, field, unit) => format(descriptions[key][field]) + (descriptions[key][field] === null ? '' : unit === '%' ? '%' : unit ? ' ' + units[key][unit] : '');
+    const cell = (key, field, unit) => field === 'modal' ? describeModalClass(descriptions[key], value => format(value) + ' ' + units[key].base) : format(descriptions[key][field]) + (descriptions[key][field] === null ? '' : unit === '%' ? '%' : unit ? ' ' + units[key][unit] : '');
     $('dispersion-table').innerHTML = '<table class="dispersion-table"><caption>Dispersión de los pares usados en el estudio</caption><thead><tr><th>Medida</th><th>'
       + escape(names.x) + ' · X</th><th>' + escape(names.y) + ' · Y</th></tr></thead><tbody>'
       + rows.map(([label, field, unit]) => '<tr><th scope="row">' + label + '</th><td>' + escape(cell('x', field, unit)) + '</td><td>' + escape(cell('y', field, unit)) + '</td></tr>').join('') + '</tbody></table>';
