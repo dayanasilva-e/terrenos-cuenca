@@ -526,7 +526,7 @@ footer { padding-bottom: 90px; }
 
     <section id="view-analisis" class="view" aria-labelledby="analysis-title" hidden>
       <div class="page-heading"><p class="eyebrow dark">ANÁLISIS ESTADÍSTICO</p><h1 id="analysis-title">Análisis de terrenos</h1><p>Compara ubicaciones, entiende la distribución de los datos y explora cuánto se puede explicar con una recta.</p></div>
-      <nav class="analysis-sections" aria-label="Contenido del estudio"><a href="#dispersion-section">Distribución</a><a href="#percentile-section">Percentiles</a><a href="#association-section">Relación y regresión</a><a href="#cost-section">Controles de error y 3D</a><a href="#residual-section">Error y residuos</a><a href="#conclusion-section">Conclusiones</a></nav>
+      <nav class="analysis-sections" aria-label="Contenido del estudio"><a href="#dispersion-section">Distribución</a><a href="#percentile-section">Percentiles</a><a href="#association-section">Relación y regresión</a><a href="#model-filters">¿Qué filtro mejora la relación?</a><a href="#cost-section">Controles de error y 3D</a><a href="#residual-section">Error y residuos</a><a href="#conclusion-section">Conclusiones</a></nav>
 
       <section class="panel">
         <div class="section-top analysis-scope-head">
@@ -604,6 +604,20 @@ footer { padding-bottom: 90px; }
         <p class="equation">P<sub>p</sub> = x<sub>i</sub> + (L − i) × (x<sub>i+1</sub> − x<sub>i</sub>)</p>
         <p class="small">Si la posición es entera, toma el valor de esa posición. Si tiene decimales, interpola entre los dos valores vecinos.</p>
         <ol id="percentile-steps"></ol>
+      </section>
+      <section class="panel study-section" id="model-filters" aria-labelledby="model-filters-title">
+        <div class="section-top">
+          <div><h2 id="model-filters-title">¿Qué filtro mejora la relación lineal?</h2>
+          <p class="small">Compara un filtro a la vez por ubicación, zona, forma, servicios o alcantarillado. Se usan las variables X e Y elegidas y se piden al menos 15 anuncios distintos por grupo.</p></div>
+          <button type="button" class="button subtle" id="model-filter-clear" hidden>Quitar filtro sugerido</button>
+        </div>
+        <p id="model-filter-scope" class="small" role="status"></p>
+        <div id="model-filter-recommendation"></div>
+        <details class="method">
+          <summary>Ver resultados por filtro</summary>
+          <p class="small">El R² del ajuste se calcula con los datos del grupo. La mejora en validación compara predicciones sobre anuncios que quedaron fuera de cada ajuste con usar el promedio de su grupo de entrenamiento. Un porcentaje negativo significa que la recta perdió frente al promedio.</p>
+          <div id="model-filter-table" class="comparison-scroll"></div>
+        </details>
       </section>
       <section class="panel study-section" id="association-section">
         <p class="eyebrow dark">02 · ¿SE MUEVEN JUNTAS?</p><h2>Covarianza, Pearson y regresión</h2>
@@ -1143,7 +1157,35 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       improvement: baseline > 0 ? 1 - squared / baseline : null, predictions };
   }
 
-  const api = { normalize, parishKey, number, safeUrl, yesNo, availability, ingest, compareOptions, describe, study, crossValidate,
+  function scanLinearGroups(points) {
+    const fields = { parishKey: 'Ubicación', zone: 'Zona', shape: 'Forma', services: 'Servicios', sewer: 'Alcantarillado' };
+    const fit = summarize(points);
+    const baseline = fit?.xx > 0 && fit.yy > 0
+      ? { n: points.length, r2: evaluate(fit, fit.a, fit.b).r2, validation: crossValidate(points) } : null;
+    const results = [];
+    for (const [field, label] of Object.entries(fields)) {
+      const groups = new Map();
+      for (const point of points) {
+        const value = point.record[field];
+        if (!value || value === 'Sin dato' || value === 'sin ubicacion') continue;
+        if (!groups.has(value)) groups.set(value, []);
+        groups.get(value).push(point);
+      }
+      for (const [value, group] of groups) {
+        if (group.length < 15 || group.length === points.length) continue;
+        const distinct = new Set(group.map(point => point.record.url || point.record.key)).size;
+        if (distinct < 15) continue;
+        const model = summarize(group);
+        if (!model || model.xx === 0 || model.yy === 0) continue;
+        const name = label + ' · ' + (field === 'parishKey' ? group[0].record.parish : value);
+        results.push({ field, value, name, n: group.length, distinct,
+          r2: evaluate(model, model.a, model.b).r2, validation: crossValidate(group) });
+      }
+    }
+    return { baseline, results: results.sort((a, b) => b.r2 - a.r2 || b.n - a.n) };
+  }
+
+  const api = { scanLinearGroups, normalize, parishKey, number, safeUrl, yesNo, availability, ingest, compareOptions, describe, study, crossValidate,
     filterRecords, median, summarize, evaluate, sequence, interpretations, displayParish, describeShape, histogramBins, modalClasses, percentile };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TerrenosCore = api;
@@ -2010,11 +2052,14 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     }));
   }
 
-  function analysisRows() {
+  let activeModelFilter = null;
+
+  function analysisRows({ includeSuggestion = true } = {}) {
     const filtersOn = $('analysis-filtered').checked;
     // Las ubicaciones locales se aplican sobre el conjunto de origen elegido.
     const candidates = filtersOn ? state.filtered : state.data.records;
-    return analysisSelection.size ? candidates.filter(row => analysisSelection.has(row.parishKey)) : candidates;
+    const selected = analysisSelection.size ? candidates.filter(row => analysisSelection.has(row.parishKey)) : candidates;
+    return includeSuggestion && activeModelFilter ? selected.filter(row => row[activeModelFilter.field] === activeModelFilter.value) : selected;
   }
 
   function refreshAnalysisScope(rows) {
@@ -2022,7 +2067,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     $('analysis-location-label').textContent = names.length ? 'Ubicaciones · ' + names.length + ' seleccionadas' : 'Ubicaciones · Todas';
     const inherited = $('analysis-filtered').checked && !names.length ? exploreParishNames().join(', ') : '';
     $('analysis-scope-status').textContent = (names.join(', ') || inherited || 'Todas las ubicaciones') + ' · '
-      + rows.length + (rows.length === 1 ? ' anuncio' : ' anuncios');
+      + rows.length + (rows.length === 1 ? ' anuncio' : ' anuncios') + (activeModelFilter ? ' · ' + activeModelFilter.name : '');
     const note = $('analysis-filter-note');
     note.hidden = !$('analysis-filtered').checked;
     const filters = selectedFilters();
@@ -2294,12 +2339,70 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
     $('shape-box-reading').textContent = boxReading(validGroups, all, variable, grouped);
   }
 
+  function analysisPairs(rows, x, y) {
+    return x === '' || y === '' ? [] : rows.map(record => ({
+      x: C.number(record.raw[Number(x)], state.decimalMode),
+      y: C.number(record.raw[Number(y)], state.decimalMode), record
+    })).filter(point => point.x !== null && point.y !== null);
+  }
+
+  let groupScan = null;
+  function renderModelFilters(x, y) {
+    if (state.view !== 'analisis') return;
+    const rows = analysisRows({ includeSuggestion: false });
+    if (!groupScan || groupScan.x !== x || groupScan.y !== y || groupScan.data !== state.data
+      || rows.length !== groupScan.rows.length || rows.some((row, index) => row !== groupScan.rows[index])) {
+      groupScan = { x, y, data: state.data, rows,
+        ...C.scanLinearGroups(x !== y ? analysisPairs(rows, x, y) : []) };
+    }
+    const { baseline, results } = groupScan;
+    const scope = $('model-filter-scope');
+    const output = $('model-filter-recommendation');
+    const table = $('model-filter-table');
+    const remove = $('model-filter-clear');
+    remove.hidden = !activeModelFilter;
+    if (activeModelFilter) scope.textContent = 'Filtro sugerido aplicado: ' + activeModelFilter.name + '.';
+    else scope.textContent = '';
+    if (!baseline || !results.length) {
+      output.textContent = x === y ? 'Elige dos variables distintas para comparar los filtros.'
+        : 'No hay subgrupos con suficientes anuncios distintos y variación en las dos variables. Prueba con una selección más amplia.';
+      table.replaceChildren();
+      return;
+    }
+
+    const best = results[0];
+    const validated = results.filter(item => Number.isFinite(item.validation?.improvement) && item.validation.improvement > 0)
+      .sort((a, b) => b.validation.improvement - a.validation.improvement)[0];
+    const percent = fraction => fraction == null ? 'Sin cálculo' : decimal(fraction * 100) + ' %';
+    const apply = item => {
+      const active = activeModelFilter?.field === item.field && activeModelFilter.value === item.value;
+      return '<button class="button subtle" type="button" data-model-filter="' + results.indexOf(item) + '"'
+        + (active ? ' disabled' : '') + '>' + (active ? 'Aplicado' : 'Aplicar filtro') + '</button>';
+    };
+    const change = best.r2 - baseline.r2;
+    const bestLine = change > 1e-8
+      ? 'El mayor R² del ajuste aparece con <strong>' + escape(best.name) + '</strong>: ' + percent(best.r2)
+        + ' con ' + best.n + ' anuncios. La selección de partida tiene un R² de ' + percent(baseline.r2) + ' con ' + baseline.n + ' pares.'
+      : 'La selección de partida tiene un R² de ' + percent(baseline.r2) + '. El mejor subgrupo, <strong>'
+        + escape(best.name) + '</strong>, obtiene ' + percent(best.r2) + ' con ' + best.n + ' anuncios.';
+    output.innerHTML = '<p class="chart-reading">' + bestLine + ' ' + apply(best) + '</p>'
+      + (validated ? '<p class="small">En validación, <strong>' + escape(validated.name) + '</strong> logra la mayor reducción del error frente al promedio de su grupo (' + percent(validated.validation.improvement) + ').'
+        + (validated !== best ? ' ' + apply(validated) : '') + '</p>'
+        : '<p class="small">En validación, ninguno de los filtros evaluados redujo el error frente al promedio de su grupo.</p>')
+      + '<p class="small">Los resultados sirven para explorar estos anuncios. Comprueba el filtro elegido con datos nuevos antes de usarlo para predecir.</p>';
+    table.innerHTML = '<table class="dispersion-table"><caption>Comparación de rectas por filtro</caption><thead><tr><th>Filtro</th><th>Anuncios</th><th>R² del ajuste</th><th>Mejora en validación</th><th></th></tr></thead><tbody>'
+      + results.map(item => '<tr><th scope="row">' + escape(item.name) + '</th><td>' + item.n + '</td><td>'
+        + percent(item.r2) + '</td><td>' + percent(item.validation?.improvement) + '</td><td>' + apply(item) + '</td></tr>').join('')
+      + '</tbody></table>';
+  }
+
   function prepareAnalysis() {
     const rows = analysisRows();
     refreshAnalysisScope(rows);
     updateDistribution(rows);
     const x = $('analysis-x').value;
     const y = $('analysis-y').value;
+    renderModelFilters(x, y);
     const previous = state.lastAnalysisRows;
     if (previous && previous.data === state.data && previous.x === x && previous.y === y
       && previous.rows.length === rows.length && rows.every((record, index) => record === previous.rows[index])) {
@@ -2307,10 +2410,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
       return;
     }
     state.lastAnalysisRows = { data: state.data, x, y, rows: [...rows] };
-    state.points = x === '' || y === '' ? [] : rows.map(record => ({
-      x: C.number(record.raw[Number(x)], state.decimalMode),
-      y: C.number(record.raw[Number(y)], state.decimalMode), record
-    })).filter(point => point.x !== null && point.y !== null);
+    state.points = analysisPairs(rows, x, y);
     state.fit = C.summarize(state.points);
     state.validation = C.crossValidate(state.points);
     $('analysis-count').textContent = state.points.length;
@@ -2879,6 +2979,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   }
 
   function activateDataset(dataset, mode) {
+    activeModelFilter = null;
     state.dataset = dataset;
     state.decimalMode = mode;
     state.data = C.ingest(dataset, mode);
@@ -2977,6 +3078,7 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   ['analysis-x', 'analysis-y', 'analysis-filtered'].forEach(id => $(id).addEventListener('change', prepareAnalysis));
 
   function resetAnalysisSelection() {
+    activeModelFilter = null;
     analysisSelection.clear();
     $('analysis-locations').querySelectorAll('input').forEach(input => { input.checked = false; });
     $('analysis-filtered').checked = false;
@@ -2984,6 +3086,18 @@ window.TERRENOS_DATA = {"filename":"TERRENOSFINAL4_Limpio.xlsx","sheet":"Datos_L
   }
 
   $('analysis-clear').addEventListener('click', resetAnalysisSelection);
+  $('model-filters').addEventListener('click', event => {
+    const button = event.target.closest('[data-model-filter]');
+    if (!button) return;
+    activeModelFilter = groupScan.results[Number(button.dataset.modelFilter)];
+    prepareAnalysis();
+    $('model-filter-clear').focus();
+  });
+  $('model-filter-clear').addEventListener('click', () => {
+    activeModelFilter = null;
+    prepareAnalysis();
+    $('model-filter-recommendation').querySelector('button')?.focus();
+  });
   $('analysis-locations').addEventListener('change', event => {
     const input = event.target;
     if (input.checked) analysisSelection.add(input.value);
