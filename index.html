@@ -357,6 +357,7 @@ footer { padding-bottom: 90px; }
 #percentile-result { display: block; font-size: 1.2rem; color: var(--wine); }
 #percentile-reading { margin: 6px 0 0; }
 #percentile-steps li { padding: 4px 0; overflow-wrap: anywhere; }
+@media (min-width: 1051px) { .main-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 </style>
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="https://cdn.plot.ly/plotly-4.1.1.min.js"></script>
@@ -403,18 +404,18 @@ footer { padding-bottom: 90px; }
           <h2 id="filters-title">¿Qué estás buscando?</h2>
           <button class="text-button" id="clear-filters">Limpiar filtros</button>
         </div>
-        <div class="filter-grid">
+        <div class="filter-grid main-filters">
           <details class="method explore-parishes"><summary>Parroquias o sectores · <span id="filter-parish-summary">Todas</span></summary><div id="filter-parishes" class="location-options" role="group" aria-label="Parroquias o sectores"></div><button type="button" class="text-button" id="clear-parishes">Ver todas las ubicaciones</button></details>
           <label>Tipo de zona<select id="filter-zone"><option value="">Urbana y rural</option><option>Urbana</option><option>Rural</option><option>Sin dato</option></select></label>
           <label>Precio máximo · USD<input id="filter-price" type="number" min="0" step="any" placeholder="Ej. 20000"></label>
           <label>Superficie mínima · m²<input id="filter-area" type="number" min="0" step="any" placeholder="Ej. 250"></label>
           <label>Servicios básicos<select id="filter-services"><option value="">Cualquier opción</option><option>Sí</option><option>No</option><option>Parcial</option><option>Sin dato</option></select></label>
+          <label>Forma del terreno<select id="filter-shape"><option value="">Todas las formas</option><option>Plano</option><option>Irregular</option><option>Sin dato</option></select></label>
         </div>
         <details class="more-filters">
           <summary>Más opciones de búsqueda</summary>
           <div class="filter-grid extra-filters">
             <label>Alcantarillado<select id="filter-sewer"><option value="">Cualquier opción</option><option>Sí</option><option>No</option><option>Sin dato</option></select></label>
-            <label>Forma del terreno<select id="filter-shape"><option value="">Todas las formas</option><option>Plano</option><option>Irregular</option><option>Sin dato</option></select></label>
             <label>Buscar por nombre, ID o sector<input id="filter-search" type="search" placeholder="Escribe para buscar"></label>
             <label>Estado del anuncio<select id="filter-status"><option value="inventory">Disponibles y sin confirmar</option><option value="confirmed">Solo disponibles confirmados</option><option value="all">Todos los estados</option></select></label>
             <label class="check-label"><input id="filter-favorites" type="checkbox">Solo mis favoritos</label>
